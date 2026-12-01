@@ -1,1 +1,1 @@
-{"signatures":[{"key_id":"astra-animsets-2026a","sig":"AmuO7Xa4Ya43/Ncd9hNIj8cKKK8xVNyCuJNLJB2N+M65SM/H3Aapc50gd3uIctqSMZqAkQ/tzfpKXYvpV2FYAg=="}],"signed":{"expires_at":1796692206,"issued_at":1796087406,"lifts":[],"rows":[],"schema":"astra.animsets.withdrawn/1","serial":1796087406}}
+{"signatures":[{"key_id":"astra-animsets-2026a","sig":"nIJMJyWrHUdTa2DdeQsG/m3Lf3O/iOBGxL961Kj9NBZUzwoTBu+HYMiqEZj6tJ8nT43X9Zf4NXtzhE07eX8xBw=="}],"signed":{"expires_at":1796750646,"issued_at":1796145846,"lifts":[],"rows":[],"schema":"astra.animsets.withdrawn/1","serial":1796145846}}
