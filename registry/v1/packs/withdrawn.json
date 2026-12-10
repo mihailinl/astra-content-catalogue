@@ -1,1 +1,1 @@
-{"signatures":[{"key_id":"astra-packs-2026a","sig":"6WUb6o23SWTSg/B8vU3s2Lm9txq0TKDMKDr1Xlt6tFQhjoXTKhpb3XorLVtHIbkOsTrcdRAKNYc99a4LIX3gAQ=="}],"signed":{"expires_at":1797474500,"issued_at":1796869700,"lifts":[],"rows":[],"schema":"astra.packs.withdrawn/1","serial":1796869700}}
+{"signatures":[{"key_id":"astra-packs-2026a","sig":"BOxs3Hgv2fUR8MREDBb4hApnzqR23gHUmkFCSjDQ8J8wCv3bSTBg6YnWFLKDPTck7xlHweXaYiMQ07UwZi0QAA=="}],"signed":{"expires_at":1797527915,"issued_at":1796923115,"lifts":[],"rows":[],"schema":"astra.packs.withdrawn/1","serial":1796923115}}
