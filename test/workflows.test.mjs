@@ -186,7 +186,11 @@ test("wake re-runs Sign and itself with an actions-only token, on main, one chai
   assert.equal(job.if, "github.ref == 'refs/heads/main'");
   assert.deepEqual(job.permissions, { actions: "write" }, "it can start a workflow and change nothing");
   assert.ok(job.steps.every((s) => !s.uses), "no action runs beside the token");
-  const dispatched = [...job.steps.map((s) => s.run ?? "").join("\n").matchAll(/gh workflow run (\S+)/g)].map((m) => m[1]);
-  assert.deepEqual(dispatched, ["sign.yml", "wake.yml"]);
+  const script = job.steps.map((s) => s.run ?? "").join("\n");
+  const runs = [...script.matchAll(/gh workflow run (\S+)/g)].map((m) => m[1]);
+  assert.deepEqual(runs, ['"$1"'], "one dispatch command, through the retry helper");
+  const dispatched = [...script.matchAll(/^\s*dispatch (\S+)/gm)].map((m) => m[1]);
+  assert.deepEqual([...new Set(dispatched)].sort(), ["sign.yml", "wake.yml"]);
+  assert.ok(!/set -[a-z]*e/.test(script), "a failed Sign dispatch must not stop Wake from dispatching itself");
   assert.ok(job.steps.every((s) => !s.run || !/gh api|git push|--method/.test(s.run)), "nothing but the two dispatches");
 });

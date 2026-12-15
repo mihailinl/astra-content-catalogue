@@ -5,15 +5,17 @@
 #
 # GitHub fires a schedule when it can: on this repository the "*/10" of
 # sign.yml has landed 5 to 24 hours apart, so a published command waited that
-# long for its signature. This workflow waits five minutes, dispatches Sign,
-# then dispatches itself. The job's own token may do that (workflow_dispatch is
+# long for its signature. This workflow waits nine minutes, dispatches Sign,
+# then dispatches itself, so Sign runs about every ten minutes as designed. The job's own token may do that (workflow_dispatch is
 # the exception to "a GITHUB_TOKEN event starts no run"), and `actions: write`
 # lets it start a workflow on `main` and nothing else: it cannot change a file,
 # read a secret, or choose what Sign signs. Sign decides that, as before.
 #
-# The chain ends if a run fails or GitHub drops a dispatch; the schedule below
-# starts it again whenever GitHub fires it, and keepalive.yml keeps both
-# schedules enabled. The concurrency group keeps one chain: one run at a
+# Each dispatch is tried three times, and Wake dispatches itself even when
+# Sign's dispatch failed (the job still fails, so the run shows red). The chain
+# ends only if GitHub drops Wake's own dispatch; the schedule below starts it
+# again whenever GitHub fires it, and keepalive.yml keeps both schedules
+# enabled. To stop signing, disable Keepalive, Wake and Sign, in that order. The concurrency group keeps one chain: one run at a
 # time, one waiting, a newer waiting run replaces an older one.
 
 name: Wake
@@ -34,7 +36,7 @@ jobs:
     name: Dispatch Sign, then this workflow again
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       actions: write
     env:
@@ -43,7 +45,17 @@ jobs:
     steps:
       - name: Wait, dispatch Sign, dispatch Wake
         run: |
-          set -euo pipefail
-          sleep 300
-          gh workflow run sign.yml --repo "$REPO" --ref main
-          gh workflow run wake.yml --repo "$REPO" --ref main
+          set -uo pipefail
+          sleep 540
+          dispatch() {
+            for try in 1 2 3; do
+              gh workflow run "$1" --repo "$REPO" --ref main && return 0
+              sleep 10
+            done
+            echo "::error::could not dispatch $1"
+            return 1
+          }
+          failed=0
+          dispatch sign.yml || failed=1
+          dispatch wake.yml || failed=1
+          exit "$failed"
