@@ -1,9 +1,9 @@
 {
   "astraplugins": {
     "repo": "mihailinl/AstraPlugins",
-    "commit": "7067f6a318e23cc87911fb6aaf6e2c8a481451eb",
+    "commit": "28eec2c639b4a96133c5f98cfe555f3d7609dee2",
     "files": {
-      "spec/content/schemas/PORTABLE_COMMAND_SCHEMA.lock": "a23f7d2a3dd3966c4c73fe68ae001cca5c94588f57724245b593ead41806dfe1",
+      "spec/content/schemas/PORTABLE_COMMAND_SCHEMA.lock": "16d29646893921d6c7b672fcf05552ffbfb2149ac1480b9b3321f88cbdbfd433",
       "spec/content/schemas/animsets-index-v1.schema.json": "b8c495792dbd6cb8495bab8e84ca5aa53a46fa275bcfb923feae78325dab26ba",
       "spec/content/schemas/animsets-withdrawn-v1.schema.json": "5231d2866115da5d3a00e06d697e6cbc14a73b0422489f5b7d7b77df60d83544",
       "spec/content/schemas/characters-index-v1.schema.json": "7266910fea0be922011adc3a4df9c875401015675b669860a94f696dce434450",
@@ -14,7 +14,7 @@
       "spec/content/schemas/models-withdrawn-v1.schema.json": "da18589cca24430d4f7ac86e1c6cd1fbf79db5ac35e3e8a1f1304d3752a09830",
       "spec/content/schemas/packs-index-v1.schema.json": "210fa9525021d36e48fcd29f0bbf17812781be7e877dfba9359674f8fcf7aac3",
       "spec/content/schemas/packs-withdrawn-v1.schema.json": "261ccff930144232f52ffa274528c7bbc361b25fea0a790c60ae619382442c43",
-      "spec/content/schemas/portable-command-v1.schema.json": "ef0a6756c4db848baf4381211ce7ed3e8404f161e97ae53f48849bec781b571a",
+      "spec/content/schemas/portable-command-v1.schema.json": "28c6caeda97c60036170ee19e6a38ce4c2aa4c9a90a881080ed931d029699bb2",
       "spec/content/schemas/trust-kind-keys-v1.schema.json": "2bd7187a1dd3ac03b7f562344e744371fc3b4646b3e50c367367300005575cc5",
       "testdata/content/index/animsets/clips-zero.json": "abce7a24f13d6e8322168a9779edc373f88f57bd21e12931d42eaf1d5675a64c",
       "testdata/content/index/animsets/dimension-2d-animations-part.json": "97942e05839b534ca6add9479853c2cfbad93a8371a0cd4358f78cfbe84c4d44",
@@ -84,7 +84,7 @@
       "testdata/content/trust/kind-keys/unparseable-not-before.json": "69fcd3954964cfab80788b1dc798ea8bd7e83f14dc8d63cc28b5ac2ad2e4f3ae",
       "testdata/content/trust/kind-keys/valid.json": "748e4351223a044809c77277263e948d6d2b3a95a93f3ab3916c5e7d392ad59f",
       "testdata/content/trust/trust.json": "395908d4c692a1d599d4d93b376cd007a3a2f3d1b781ba63618aff28ebea5201",
-      "testdata/content/vectors.json": "f987954e4d38fc95739845eb6f0f90f2849d17904de2190f84a90a2986cca36e",
+      "testdata/content/vectors.json": "93e3df2fb8cd039a38722fdf8f844d4e3c47e96ae71fa3f7c9af3f69b9ed8fb6",
       "testdata/content/withdrawn/animsets/valid.json": "ad20268691cbe1401584c5fd224422b8dc1ac26c5d6e573791f3c0316e28ac6c",
       "testdata/content/withdrawn/characters/aiko-cascade.json": "60a2ca5bb0fdb00b2d96da7fdeb6f52f281f80c864f7e6f76eab6c6b6febe788",
       "testdata/content/withdrawn/characters/no-cascade.json": "b6ffce25ffa743a45f3326bc83b551ffd2cd392406607e4a975c1e7c28aebac9",
@@ -118,18 +118,18 @@
       "testdata/content/withdrawn/packs/no-cascade.json": "68cf01a5ae8e0d2cebf75e2dce685d1b7cfa700d3b78dad69117ab76549c1d28",
       "testdata/content/withdrawn/packs/row-with-part.json": "482ca78479f69510400cd04e2e7c129166f7a6c551830048d55e13fa3853ade3",
       "testdata/content/withdrawn/packs/valid.json": "641e63ae5b1fd4452a4a2debbe02e54c4a6a135354b3548b413f10eddda9e61c",
-      "tools/check-content-goldens.py": "04fd48c482549d030e7eaf1531826eb1975dffa1273d53a22f285fb539b0cf86",
+      "tools/check-content-goldens.py": "3be5d1e05200d8eee1fd3bb6874595a037805d698d95dcfaf0559fe0cc9fd4fa",
       "tools/contentlite.py": "cd38d09d7ce1498bd561ad1369ce86eeea2331e571458de0799072a8a9dd1fbc",
       "tools/schemalite.py": "549ceb3b4e26f54bd7a4eee81d34d6532f0e67ce2fdf54c98349bee1052c9799"
     }
   },
   "astra-registry": {
     "repo": "mihailinl/astra-registry",
-    "commit": "a2577afa096bfcc51d4e302f7e3a26d8bc61663b",
+    "commit": "36adef84fe58e44cc457a463304f18152286d116",
     "files": {
       "bot/lib/roots.mjs": "deb83ee36c3e865ab0dfadd0c23b80a7eb006a8823188ae5f53c6d142900a5c7",
       "bot/lib/sign.mjs": "7934b01b55ba76c9ba7249ded19c47cfcc5543fc2b55a66e13588a376ae83003",
-      "tools/lib/canonical.mjs": "58debc90215fab34c9f8a6c3d7496345cb7931e65c953441a093ecca9abc98b8"
+      "tools/lib/canonical.mjs": "f2175ea8263cf5a169a8119d04b59d36660bc2d47e1cac589b9a80aaa67b9dc8"
     }
   }
 }
