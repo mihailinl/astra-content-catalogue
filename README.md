@@ -17,7 +17,11 @@ contract, §4.7 (BOT-110, BOT-111, TRUST-50, SERVE-116).
 
 ## The flow
 
-`sign.yml` runs every ten minutes and on a manual dispatch.
+`sign.yml` runs on a dispatch and on its ten-minute schedule, which GitHub fires
+only when it can (5 to 24 hours apart, measured December 2026). `wake.yml`
+therefore dispatches it every five minutes and then dispatches itself, with a
+token that can start a workflow and nothing else; its own schedule restarts
+the chain if a run breaks it.
 
 1. **`work`** asks the plugins service for each kind:
    `GET https://api.minice.ai/plugins/v1/bot/content/<kind>/accepted`. The

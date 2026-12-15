@@ -172,6 +172,21 @@ test("keepalive re-enables the scheduled workflows with the job's own token", ()
   assert.deepEqual(wf.jobs.enable.permissions, { actions: "write" });
   assert.ok(wf.on.schedule.length === 1 && "workflow_dispatch" in wf.on);
   const run = wf.jobs.enable.steps[0].run;
-  assert.match(run, /for workflow in sign\.yml keepalive\.yml; do/);
+  assert.match(run, /for workflow in sign\.yml keepalive\.yml wake\.yml; do/);
   assert.match(run, /gh api --method PUT "repos\/\$REPO\/actions\/workflows\/\$workflow\/enable"/);
+});
+
+test("wake re-runs Sign and itself with an actions-only token, on main, one chain at a time", () => {
+  const wf = workflow("wake.yml");
+  assert.deepEqual(wf.permissions, {});
+  assert.ok(wf.on.schedule.length === 1 && "workflow_dispatch" in wf.on);
+  assert.deepEqual(wf.concurrency, { group: "content-wake", "cancel-in-progress": false });
+  assert.deepEqual(Object.keys(wf.jobs), ["again"]);
+  const job = wf.jobs.again;
+  assert.equal(job.if, "github.ref == 'refs/heads/main'");
+  assert.deepEqual(job.permissions, { actions: "write" }, "it can start a workflow and change nothing");
+  assert.ok(job.steps.every((s) => !s.uses), "no action runs beside the token");
+  const dispatched = [...job.steps.map((s) => s.run ?? "").join("\n").matchAll(/gh workflow run (\S+)/g)].map((m) => m[1]);
+  assert.deepEqual(dispatched, ["sign.yml", "wake.yml"]);
+  assert.ok(job.steps.every((s) => !s.run || !/gh api|git push|--method/.test(s.run)), "nothing but the two dispatches");
 });

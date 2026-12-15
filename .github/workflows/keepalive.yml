@@ -40,10 +40,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
     steps:
-      - name: Enable Sign and Keepalive
+      - name: Enable Sign, Keepalive and Wake
         run: |
           set -euo pipefail
-          for workflow in sign.yml keepalive.yml; do
+          for workflow in sign.yml keepalive.yml wake.yml; do
             gh api --method PUT "repos/$REPO/actions/workflows/$workflow/enable"
             echo "$workflow: enabled"
           done
