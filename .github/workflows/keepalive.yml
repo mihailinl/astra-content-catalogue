@@ -12,13 +12,13 @@
 # again and every document expires seven days later.
 #
 # How this works: once a week this job calls the REST endpoint
-# `PUT /repos/{owner}/{repo}/actions/workflows/{file}/enable` for Sign and
-# for itself. Enabling a workflow that is already enabled changes nothing
+# `PUT /repos/{owner}/{repo}/actions/workflows/{file}/enable` for Sign, Wake
+# and itself. Enabling a workflow that is already enabled changes nothing
 # visible, and it restarts that workflow's 60-day count. The call needs
 # `actions: write` on this repository and nothing else: the job's own token,
 # no secret, no environment, and no checkout. If a workflow was already
 # disabled when this runs (for example by hand), this enables it again, so
-# disable this workflow first to keep Sign off.
+# to keep signing off, disable Keepalive, Wake and Sign, in that order.
 
 name: Keepalive
 
@@ -40,10 +40,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
     steps:
-      - name: Enable Sign and Keepalive
+      - name: Enable Sign, Keepalive and Wake
         run: |
           set -euo pipefail
-          for workflow in sign.yml keepalive.yml; do
+          for workflow in sign.yml keepalive.yml wake.yml; do
             gh api --method PUT "repos/$REPO/actions/workflows/$workflow/enable"
             echo "$workflow: enabled"
           done
