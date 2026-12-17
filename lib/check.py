@@ -53,6 +53,9 @@ def load_checker():
     sys.path.insert(0, str(TOOLS))
     spec = importlib.util.spec_from_file_location("check_content_goldens", TOOLS / "check-content-goldens.py")
     mod = importlib.util.module_from_spec(spec)
+    # Registered before it runs: a dataclass in the checker looks its own module up in sys.modules
+    # (AstraPlugins b37a8dd's ReEncodingOf), and without the entry the import fails and the checker never answers.
+    sys.modules[spec.name] = mod
     spec.loader.exec_module(mod)
     return mod
 
