@@ -1,7 +1,7 @@
 {
   "astraplugins": {
     "repo": "mihailinl/AstraPlugins",
-    "commit": "28eec2c639b4a96133c5f98cfe555f3d7609dee2",
+    "commit": "b37a8ddef3c268dd2e2eb8957244edf85387995d",
     "files": {
       "spec/content/schemas/PORTABLE_COMMAND_SCHEMA.lock": "16d29646893921d6c7b672fcf05552ffbfb2149ac1480b9b3321f88cbdbfd433",
       "spec/content/schemas/animsets-index-v1.schema.json": "b8c495792dbd6cb8495bab8e84ca5aa53a46fa275bcfb923feae78325dab26ba",
@@ -63,6 +63,7 @@
       "testdata/content/index/models/none-listed.json": "67a214fb039b79b900bd0859928eed5453da98b32107422d7bc644d489b58139",
       "testdata/content/index/models/two-parts.json": "914fefe200172d8f3ca4314794310266f42b4ee690dd83125c25e84c25ab736e",
       "testdata/content/index/models/valid.json": "8480df522e14e534fb1492fb2bcdbe206f77d96adca83bcfbb7671fa2451598f",
+      "testdata/content/index/models/vrm-thumbnail.json": "2cde2ced067699dd054361e8ed6c29c4b58e01100c3dfcc26577339f8579c5d0",
       "testdata/content/index/models/vrm0-political-known.json": "b7fbffba3b0f693436f6a4790261677de4a43f77928a33ce8c46e46593be6bd2",
       "testdata/content/index/packs/duplicate-member.json": "463e902d574a912ff35453a624e7e519bf10eb463e5dcaa11b50128fcff2d4ff",
       "testdata/content/index/packs/licence-present.json": "21acf0335feebdb04e64fe6df75dbb3ec4e29c13ba67eff6508cd3f2928cb7aa",
@@ -84,7 +85,7 @@
       "testdata/content/trust/kind-keys/unparseable-not-before.json": "69fcd3954964cfab80788b1dc798ea8bd7e83f14dc8d63cc28b5ac2ad2e4f3ae",
       "testdata/content/trust/kind-keys/valid.json": "748e4351223a044809c77277263e948d6d2b3a95a93f3ab3916c5e7d392ad59f",
       "testdata/content/trust/trust.json": "395908d4c692a1d599d4d93b376cd007a3a2f3d1b781ba63618aff28ebea5201",
-      "testdata/content/vectors.json": "93e3df2fb8cd039a38722fdf8f844d4e3c47e96ae71fa3f7c9af3f69b9ed8fb6",
+      "testdata/content/vectors.json": "94df6e235638ed69a9a12c6c91a4a3fcaa59853923b11086f3bffdbf0dc0e465",
       "testdata/content/withdrawn/animsets/valid.json": "ad20268691cbe1401584c5fd224422b8dc1ac26c5d6e573791f3c0316e28ac6c",
       "testdata/content/withdrawn/characters/aiko-cascade.json": "60a2ca5bb0fdb00b2d96da7fdeb6f52f281f80c864f7e6f76eab6c6b6febe788",
       "testdata/content/withdrawn/characters/no-cascade.json": "b6ffce25ffa743a45f3326bc83b551ffd2cd392406607e4a975c1e7c28aebac9",
@@ -118,7 +119,7 @@
       "testdata/content/withdrawn/packs/no-cascade.json": "68cf01a5ae8e0d2cebf75e2dce685d1b7cfa700d3b78dad69117ab76549c1d28",
       "testdata/content/withdrawn/packs/row-with-part.json": "482ca78479f69510400cd04e2e7c129166f7a6c551830048d55e13fa3853ade3",
       "testdata/content/withdrawn/packs/valid.json": "641e63ae5b1fd4452a4a2debbe02e54c4a6a135354b3548b413f10eddda9e61c",
-      "tools/check-content-goldens.py": "3be5d1e05200d8eee1fd3bb6874595a037805d698d95dcfaf0559fe0cc9fd4fa",
+      "tools/check-content-goldens.py": "4e9743ec50f3c5cc6fd7009defd8fdf8998941ee66382a984908ad0452fa5b94",
       "tools/contentlite.py": "cd38d09d7ce1498bd561ad1369ce86eeea2331e571458de0799072a8a9dd1fbc",
       "tools/schemalite.py": "549ceb3b4e26f54bd7a4eee81d34d6532f0e67ce2fdf54c98349bee1052c9799"
     }
