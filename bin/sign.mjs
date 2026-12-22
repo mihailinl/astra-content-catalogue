@@ -18,7 +18,8 @@
 //
 // The order's second is signed only when it is within the window of this
 // job's own clock (lib/workdir.mjs, assertOrderClock): the preparing job's
-// word for the time is not taken.
+// word for the time is not taken. Nor is an order from another run or attempt
+// (assertRun): only a run whose `work` job ran too can sign.
 //
 // It starts no process and opens no connection: nothing it imports can
 // (test/steps.test.mjs). The key arrives in the environment, never in an
@@ -32,7 +33,7 @@ import { appendTo, isMain, parseArgs, runAsCommand } from "../lib/args.mjs";
 import { signPrepared } from "../lib/keystep.mjs";
 import { assertKind, Refused } from "../lib/kinds.mjs";
 import { loadTrust } from "../lib/trust.mjs";
-import { admitPrepared, RESULT_SCHEMA, resultLine, writeJson } from "../lib/workdir.mjs";
+import { admitPrepared, RESULT_SCHEMA, resultLine, runOf, writeJson } from "../lib/workdir.mjs";
 
 export function main(argv, { env = process.env, now = Math.floor(Date.now() / 1000), roots, log = console.log } = {}) {
   const args = parseArgs(argv, ["kind", "work", "out"]);
@@ -42,7 +43,7 @@ export function main(argv, { env = process.env, now = Math.floor(Date.now() / 10
   try {
     const order = admitPrepared(args.work, kind);
     const trust = order.outcome === "prepared" ? loadTrust({ file: path.join(args.work, "trust.json"), now, ...(roots ? { roots } : {}) }) : null;
-    const result = signPrepared({ kind, workDir: args.work, outDir: args.out, trust, secret, now });
+    const result = signPrepared({ kind, workDir: args.work, outDir: args.out, trust, secret, now, run: runOf(env) });
     appendTo("GITHUB_OUTPUT", `${kind}=${resultLine(args.out, kind)}`, env);
     if (result.outcome === "signed") log(`${kind}: signed with ${result.key_id}`);
     else if (result.outcome === "unchanged") log(`${kind}: unchanged; not signed again`);

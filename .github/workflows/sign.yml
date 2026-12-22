@@ -49,6 +49,11 @@
 # files on one runner and end with its job, and this workflow writes neither.
 # No job output is read by the key job.
 #
+# A run signs only when its `work` job ran too. "Re-run failed jobs" and the
+# re-run of one job start later jobs on an old decision about which kinds are
+# signed here, so every job refuses what another run or attempt left
+# (E_OTHER_RUN; lib/workdir.mjs, assertRun). Start a new run, or re-run all jobs.
+#
 # A leg's environment and secret are spelt out in the `sign` matrix below, one
 # line each, and test/workflows.test.mjs holds that table to lib/kinds.mjs.
 #

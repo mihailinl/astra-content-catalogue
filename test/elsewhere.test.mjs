@@ -16,6 +16,7 @@ import { ELSEWHERE_VARIABLE, parseElsewhere } from "../lib/elsewhere.mjs";
 import { CLOSED_MAX_AGE, documentPath, KINDS, markerPath, Refused, RESIGN_AFTER, statePath } from "../lib/kinds.mjs";
 import { leaveOrder, verifyAndInstall } from "../lib/pipeline.mjs";
 import { ROOT } from "../lib/vendored.mjs";
+import { assertRun, runOf } from "../lib/workdir.mjs";
 import { commitData, exportOf, golden, NOW, scratch, snapshot, throwawayTrust } from "./helpers.mjs";
 import { bare, fakeFetch, git, OIDC_ENV, runWorkflow } from "./jobs.mjs";
 
@@ -243,16 +244,21 @@ test("a marker that cannot be read means sign, and is written again while the ki
   assert.deepEqual(fs.readdirSync(outside), []);
 });
 
-test("a kind marked after it was prepared is not published over the marker; another kind's marker changes nothing", async (t) => {
+test("a kind marked after the work job looked is not published over the marker; another kind's marker changes nothing", async (t) => {
   const { remote, at } = await signedOnce(t, "commands", "models");
   const now = NOW + RESIGN_AFTER;
-  // as when the failed jobs of an old run are started again after a later run has left the kind
   const mark = (kind) => () =>
     push(t, remote, (dir) => {
       fs.mkdirSync(path.join(dir, "elsewhere"), { recursive: true });
       fs.writeFileSync(path.join(dir, markerPath(kind)), `${markerOf(kind, now)}\n`);
     });
   const before = held(remote, "commands");
+  // before the kind is prepared: the preparing job does not take the marker for one that `work` saw
+  const early = await at(now, { beforePrepare: mark("commands"), door: serving(now, "commands") });
+  assert.ok(early.legs.commands.log.includes("commands: not published (E_DATA_MOVED); the last signed documents stay"));
+  assert.equal(held(remote, "commands"), before);
+  push(t, remote, (dir) => fs.rmSync(path.join(dir, "elsewhere"), { recursive: true }));
+  // and after
   const r = await at(now, { beforePublish: mark("commands") });
   assert.ok(r.legs.commands.log.includes("commands: not published (E_DATA_MOVED); the last signed documents stay"));
   assert.equal(held(remote, "commands"), before);
@@ -287,6 +293,74 @@ test("a key job that did something for a kind left to another signer is refused"
     fs.writeFileSync(path.join(o.signedDir, "result.json"), JSON.stringify({ schema: "astra.content.signer-result/1", kind: "packs", outcome }));
     assert.throws(() => verifyAndInstall(o), refusal("E_PREPARED"), outcome);
     assert.deepEqual(snapshot(o.dataDir), {});
+  }
+});
+
+const OTHER_RUN = "E_OTHER_RUN: from another run or attempt; start a new run of Sign instead of re-running some of its jobs";
+
+test("re-running the failed jobs of a run that fetched a kind does not sign it once it is left to another signer", async (t) => {
+  const { remote, at } = await signedOnce(t, "commands");
+  // run A: the kind is not listed, `work` fetches it, and its preparing job is lost
+  const a = await at(NOW + 60, { lost: "commands" });
+  assert.deepEqual([a.kinds.commands, a.legs.commands.exit], ["fetched", 1]);
+  // run B: the kind is listed and marked, and the other signer starts
+  await at(NOW + 120, { elsewhere: "commands" });
+  const marked = tip(remote);
+  const again = a.legs.commands.rerun(["prepare", "sign", "publish"], { run: { id: a.run.id, attempt: "2" }, now: NOW + 180 });
+  assert.deepEqual([again.exit, again.failedAt, again.signed.outcome], [1, "prepare", "not-prepared"], "red, not green");
+  assert.ok(again.log.includes(`commands: not signed (${OTHER_RUN}); the last signed documents stay`));
+  assert.equal(JSON.parse(again.line).sig, undefined, "and no signature was made");
+  assert.equal(tip(remote), marked);
+});
+
+test("re-running a publishing job does not sign a kind that was listed again under the marker its run saw", async (t) => {
+  const { remote, at } = await signedOnce(t, "commands");
+  await at(NOW + 60, { elsewhere: "commands" });
+  const marked = tip(remote);
+  // run A: off the list, signed, and the push fails
+  const hook = path.join(remote, "hooks", "pre-receive");
+  fs.writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const a = await at(NOW + 120);
+  assert.equal(a.legs.commands.failedAt, "publish");
+  fs.rmSync(hook);
+  // listed again: the marker is still there, so `data` looks to run A exactly as it did
+  assert.equal((await at(NOW + 180, { elsewhere: "commands" })).todo, "false");
+  const again = a.legs.commands.rerun(["publish"], { run: { id: a.run.id, attempt: "2" }, now: NOW + 240 });
+  assert.deepEqual([again.exit, again.failedAt], [1, "verify"]);
+  assert.ok(again.log.includes(`commands: not published (${OTHER_RUN}); the last signed documents stay`));
+  assert.equal(tip(remote), marked);
+});
+
+test("the key job signs no order of another attempt or run; a re-run of all jobs signs", async (t) => {
+  const { remote, at } = await signedOnce(t, "commands");
+  const now = NOW + RESIGN_AFTER;
+  const hook = path.join(remote, "hooks", "pre-receive");
+  fs.writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const a = await at(now);
+  assert.equal(a.legs.commands.exit, 1);
+  fs.rmSync(hook);
+  for (const run of [{ id: a.run.id, attempt: "2" }, { id: `${a.run.id}0`, attempt: "1" }, null]) {
+    const again = a.legs.commands.rerun(["sign"], { run, now: now + 60 });
+    assert.deepEqual(JSON.parse(again.line), { schema: "astra.content.signer-result/1", kind: "commands", outcome: "refused", code: "E_OTHER_RUN" });
+  }
+  // all jobs again: `work` decides anew, and its artifacts are this attempt's
+  const all = await at(now + 120, { run: { id: a.run.id, attempt: "2" } });
+  assert.deepEqual([all.legs.commands.exit, all.legs.commands.signed.outcome], [0, "signed"]);
+  assert.equal(serialOf(remote, "commands"), now + 120);
+});
+
+test("a job knows its run from GitHub's own variables; by hand there is none, and the two do not mix", () => {
+  const run = { id: "17", attempt: "2" };
+  assert.deepEqual(runOf({ GITHUB_ACTIONS: "true", GITHUB_RUN_ID: "17", GITHUB_RUN_ATTEMPT: "2" }), run);
+  assert.equal(runOf({}), null);
+  for (const env of [{ GITHUB_ACTIONS: "true" }, { GITHUB_RUN_ID: "17" }, { GITHUB_RUN_ATTEMPT: "2" }, { GITHUB_RUN_ID: "17", GITHUB_RUN_ATTEMPT: "" }, { GITHUB_RUN_ID: "x", GITHUB_RUN_ATTEMPT: "1" }]) {
+    assert.throws(() => runOf(env), refusal("E_RUN"));
+  }
+  assertRun(run, { ...run });
+  assertRun(null, null);
+  assertRun(undefined, null);
+  for (const [left, mine] of [[null, run], [undefined, run], [run, null], [{ ...run, attempt: "1" }, run], [{ ...run, id: "18" }, run], [{ id: 17, attempt: 2 }, run]]) {
+    assert.throws(() => assertRun(left, mine), refusal("E_OTHER_RUN"));
   }
 });
 

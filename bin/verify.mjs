@@ -16,7 +16,8 @@
 // rebuilt from it and the prepared bodies (lib/workdir.mjs, signedFromLine)
 // and then checked as if the key job had written it. The order's second must
 // be within the window of this job's own clock and later than the serial of
-// the pair this job verified on `data`.
+// the pair this job verified on `data`, and the order must come from this run
+// and attempt (lib/workdir.mjs, assertRun).
 //
 // It leaves <signed>/report.json for the publishing step:
 //   signed        the three files are in the data directory; `carried`
@@ -39,7 +40,7 @@ import { assertKind, Refused } from "../lib/kinds.mjs";
 import { verifyAndInstall } from "../lib/pipeline.mjs";
 import { loadRecovery } from "../lib/recovery.mjs";
 import { loadTrust } from "../lib/trust.mjs";
-import { signedFromLine } from "../lib/workdir.mjs";
+import { runOf, signedFromLine } from "../lib/workdir.mjs";
 
 export const REPORT_SCHEMA = "astra.content.signer-report/1";
 
@@ -51,6 +52,7 @@ export function main(argv, { env = process.env, now = Math.floor(Date.now() / 10
     signedFromLine(env.SIGNED_RESULT ?? "", args.work, args.signed, kind);
     const report = verifyAndInstall({
       now,
+      run: runOf(env),
       kind,
       workDir: args.work,
       signedDir: args.signed,

@@ -31,6 +31,9 @@
 //             the run fails
 //   refused   the call was refused, or the answer was: the run fails
 //   elsewhere another signer signs the kind: the service was not asked for it
+// It also names this run and attempt (`run`), without which no later job
+// accepts it (lib/workdir.mjs, assertRun), and the kinds that had a marker
+// (`marked`), readable or not.
 // Outputs: `todo` (a kind was fetched, or a marker has to be written: the
 // later jobs have something to do), `failed` (a kind is overdue or was
 // refused). It exits 0 either way, so that the kinds that were fetched are
@@ -47,6 +50,7 @@ import { ELSEWHERE_VARIABLE, markerState, parseElsewhere } from "../lib/elsewher
 import { CLOSED_MAX_AGE, documentPath, KINDS, Refused } from "../lib/kinds.mjs";
 import { admitAnswer } from "../lib/pipeline.mjs";
 import { fetchAll } from "../lib/service.mjs";
+import { runOf } from "../lib/workdir.mjs";
 
 export const WORK_SCHEMA = "astra.content.signer-work/1";
 
@@ -74,9 +78,10 @@ export const quiet = (last, now) => last === null || (last <= now && now - last 
 export async function main(argv, { env = process.env, fetchImpl = fetch, token = null, log = console.log, now = Math.floor(Date.now() / 1000) } = {}) {
   const args = parseArgs(argv, ["out", "data"]);
   const elsewhere = parseElsewhere(env[ELSEWHERE_VARIABLE]);
+  const run = runOf(env);
   fs.mkdirSync(args.out, { recursive: true });
   const got = await fetchAll({ kinds: KINDS.filter((k) => !elsewhere.includes(k)), env, fetchImpl, token });
-  const work = { schema: WORK_SCHEMA, kinds: {} };
+  const work = { schema: WORK_SCHEMA, run, kinds: {}, marked: KINDS.filter((k) => markerState(args.data, k) !== "absent") };
   let toMark = false;
   for (const kind of KINDS) {
     if (elsewhere.includes(kind)) {

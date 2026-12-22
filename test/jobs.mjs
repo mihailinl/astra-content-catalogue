@@ -63,9 +63,12 @@ export function fakeFetch(door) {
  * exits 1 ends its job; the later jobs still run, as `!cancelled()` lets them,
  * and find in the artifact that there is nothing for them to do.
  *
- * `exportsDir` is the work job's artifact.
+ * `exportsDir` is the work job's artifact. `run` is the run and attempt GitHub
+ * names in every job's environment, or null for none: by hand. `rerun` starts
+ * the named jobs again, later and in another attempt, each on a new machine
+ * with whatever the earlier attempt left as artifacts and output.
  */
-export function legOf(t, { remote, kind, exportsDir, trust, secret, now }) {
+export function legOf(t, { remote, kind, exportsDir, trust, secret, now, run = null }) {
   const dir = scratch(t, "leg");
   const trustFile = path.join(dir, "trust.json");
   fs.writeFileSync(trustFile, JSON.stringify(trust.doc));
@@ -73,11 +76,11 @@ export function legOf(t, { remote, kind, exportsDir, trust, secret, now }) {
   const keyOut = path.join(dir, "key-job"); // on the key job's runner only
   const signed = path.join(dir, "signed"); // rebuilt by the publishing job
   const outputs = path.join(dir, "outputs");
-  const dataP = path.join(dir, "data-prepare");
-  const dataV = path.join(dir, "data-publish");
+  let dataP = path.join(dir, "data-prepare");
+  let dataV = path.join(dir, "data-publish");
   const log = [];
-  const o = { now, roots: trust.roots, log: (l) => log.push(l) };
-  const env = { CONTENT_SIGNING_KEY: secret, GITHUB_OUTPUT: outputs };
+  let o = { now, roots: trust.roots, log: (l) => log.push(l) };
+  let env = { ...runEnv(run), CONTENT_SIGNING_KEY: secret, GITHUB_OUTPUT: outputs };
   // what the publishing job reads: the key job's output for this kind, as `needs.sign.outputs[kind]`
   const line = () => (fs.existsSync(outputs) ? fs.readFileSync(outputs, "utf8").split("\n").find((l) => l.startsWith(`${kind}=`))?.slice(kind.length + 1) : undefined);
   let exit = 0;
@@ -90,15 +93,15 @@ export function legOf(t, { remote, kind, exportsDir, trust, secret, now }) {
       return;
     }
   };
-  return {
+  const jobs = {
     prepare: job([
       ["open", () => dataMain(["open", "--dir", dataP, "--remote", remote], { env: {}, log: o.log })],
-      ["prepare", () => prepareMain(["--kind", kind, "--exports", exportsDir, "--data", dataP, "--trust", trustFile, "--work", prepared], { ...o, env: {} })],
+      ["prepare", () => prepareMain(["--kind", kind, "--exports", exportsDir, "--data", dataP, "--trust", trustFile, "--work", prepared], { ...o, env: runEnv(run) })],
     ]),
     sign: job([["sign", () => signMain(["--kind", kind, "--work", prepared, "--out", keyOut], { ...o, env })]]),
     publish: job([
       ["open", () => dataMain(["open", "--dir", dataV, "--remote", remote], { env: {}, log: o.log })],
-      ["verify", () => verifyMain(["--kind", kind, "--work", prepared, "--signed", signed, "--data", dataV, "--trust", trustFile], { ...o, env: { SIGNED_RESULT: line() ?? "" } })],
+      ["verify", () => verifyMain(["--kind", kind, "--work", prepared, "--signed", signed, "--data", dataV, "--trust", trustFile], { ...o, env: { ...runEnv(run), SIGNED_RESULT: line() ?? "" } })],
       ["publish", () => dataMain(["publish", "--dir", dataV, "--signed", signed], { env: {}, log: o.log })],
     ]),
     done() {
@@ -107,8 +110,29 @@ export function legOf(t, { remote, kind, exportsDir, trust, secret, now }) {
       const report = fs.existsSync(reportFile) ? JSON.parse(fs.readFileSync(reportFile, "utf8")) : { outcome: "refused" };
       return { signed: report, line: line(), exit, failedAt, log, data: dataV };
     },
+    rerun(names, again) {
+      ({ run } = again);
+      o = { ...o, now: again.now };
+      if (names.includes("sign")) {
+        env = { ...runEnv(run), CONTENT_SIGNING_KEY: secret, GITHUB_OUTPUT: outputs };
+        fs.rmSync(outputs, { force: true });
+      }
+      dataP = scratch(t, "data-prepare");
+      dataV = scratch(t, "data-publish");
+      fs.rmSync(signed, { recursive: true, force: true });
+      fs.rmSync(keyOut, { recursive: true, force: true });
+      log.length = 0;
+      exit = 0;
+      failedAt = null;
+      for (const name of names) jobs[name]();
+      return jobs.done();
+    },
   };
+  return jobs;
 }
+
+const runEnv = (run) => (run === null ? {} : { GITHUB_ACTIONS: "true", GITHUB_RUN_ID: run.id, GITHUB_RUN_ATTEMPT: run.attempt });
+let runs = 0;
 
 /**
  * A whole run of sign.yml: `work`, and then, only when it says `todo`, the
@@ -116,9 +140,11 @@ export function legOf(t, { remote, kind, exportsDir, trust, secret, now }) {
  *
  * `door(kind)` is the service's answer. `elsewhere` is the repository variable
  * CONTENT_KINDS_SIGNED_ELSEWHERE as `vars` gives it; undefined leaves it out of
- * the environment.
+ * the environment. `run` is a new run unless it is given; `lost` names a kind
+ * whose preparing job never got a machine. `rerun` of a leg in the result is
+ * legOf's.
  */
-export async function runWorkflow(t, { remote, trust, now, door, elsewhere, beforePublish = () => {} }) {
+export async function runWorkflow(t, { remote, trust, now, door, elsewhere, lost, run = { id: String(++runs), attempt: "1" }, beforePrepare = () => {}, beforePublish = () => {} }) {
   const dir = scratch(t, "run");
   const exportsDir = path.join(dir, "exports");
   const outputs = path.join(dir, "outputs");
@@ -126,16 +152,17 @@ export async function runWorkflow(t, { remote, trust, now, door, elsewhere, befo
   const log = [];
   assert.equal(dataMain(["open", "--dir", data, "--remote", remote], { env: {}, log: () => {} }), 0);
   const { impl, calls } = fakeFetch(door);
-  const env = { ...OIDC_ENV, GITHUB_OUTPUT: outputs, ...(elsewhere === undefined ? {} : { CONTENT_KINDS_SIGNED_ELSEWHERE: elsewhere }) };
+  const env = { ...OIDC_ENV, ...runEnv(run), GITHUB_OUTPUT: outputs, ...(elsewhere === undefined ? {} : { CONTENT_KINDS_SIGNED_ELSEWHERE: elsewhere }) };
   const work = await fetchMain(["--out", exportsDir, "--data", data], { env, fetchImpl: impl, log: (l) => log.push(l), now });
   const said = Object.fromEntries(fs.readFileSync(outputs, "utf8").trim().split("\n").map((l) => l.split("=")));
-  const out = { kinds: work.kinds, todo: said.todo, failed: said.failed, asked: calls.doors.map((d) => d.kind), log, legs: {} };
+  const out = { run, kinds: work.kinds, todo: said.todo, failed: said.failed, asked: calls.doors.map((d) => d.kind), log, legs: {} };
   if (said.todo !== "true") return out;
-  const legs = KINDS.map((kind) => [kind, legOf(t, { remote, kind, exportsDir, trust, secret: seedSecret(trust.seeds[kind].current), now })]);
-  for (const [, leg] of legs) leg.prepare();
+  const legs = KINDS.map((kind) => [kind, legOf(t, { remote, kind, exportsDir, trust, secret: seedSecret(trust.seeds[kind].current), now, run })]);
+  beforePrepare();
+  for (const [kind, leg] of legs) if (kind !== lost) leg.prepare();
   for (const [, leg] of legs) leg.sign();
   beforePublish();
   for (const [, leg] of legs) leg.publish();
-  for (const [kind, leg] of legs) out.legs[kind] = leg.done();
+  for (const [kind, leg] of legs) out.legs[kind] = { ...leg.done(), rerun: leg.rerun };
   return out;
 }
