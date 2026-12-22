@@ -8,8 +8,14 @@
 //   node bin/fetch.mjs --out <dir> --data <dir>
 //
 // <data> is a checkout of the `data` branch (bin/data.mjs open). It is read
-// for one thing: when a kind was last signed, to tell a door that is not open
-// yet from one that has stayed shut too long.
+// for two things: when a kind was last signed, to tell a door that is not open
+// yet from one that has stayed shut too long; and whether a kind that is
+// signed elsewhere already has its marker (lib/elsewhere.mjs).
+//
+// CONTENT_KINDS_SIGNED_ELSEWHERE, in the environment, lists the kinds another
+// signer signs. It is read here, once, and nowhere else in the run. A name in
+// it that is not a kind's, or is there twice, ends the job before any kind is
+// asked for.
 //
 // <out> becomes the artifact the preparing jobs read, so nothing is written
 // there that has not been checked: an answer goes to a scratch file first,
@@ -24,7 +30,9 @@
 //             than twelve hours, is dated in the future, or cannot be read:
 //             the run fails
 //   refused   the call was refused, or the answer was: the run fails
-// Outputs: `todo` (a kind was fetched), `failed` (a kind is overdue or was
+//   elsewhere another signer signs the kind: the service was not asked for it
+// Outputs: `todo` (a kind was fetched, or a marker has to be written: the
+// later jobs have something to do), `failed` (a kind is overdue or was
 // refused). It exits 0 either way, so that the kinds that were fetched are
 // still handed on; the workflow fails the job afterwards when `failed` is
 // true.
@@ -35,6 +43,7 @@ import path from "node:path";
 
 import { appendTo, isMain, parseArgs, runAsCommand } from "../lib/args.mjs";
 import { everHeld } from "../lib/data.mjs";
+import { ELSEWHERE_VARIABLE, markerState, parseElsewhere } from "../lib/elsewhere.mjs";
 import { CLOSED_MAX_AGE, documentPath, KINDS, Refused } from "../lib/kinds.mjs";
 import { admitAnswer } from "../lib/pipeline.mjs";
 import { fetchAll } from "../lib/service.mjs";
@@ -64,10 +73,19 @@ export const quiet = (last, now) => last === null || (last <= now && now - last 
 
 export async function main(argv, { env = process.env, fetchImpl = fetch, token = null, log = console.log, now = Math.floor(Date.now() / 1000) } = {}) {
   const args = parseArgs(argv, ["out", "data"]);
+  const elsewhere = parseElsewhere(env[ELSEWHERE_VARIABLE]);
   fs.mkdirSync(args.out, { recursive: true });
-  const got = await fetchAll({ env, fetchImpl, token });
+  const got = await fetchAll({ kinds: KINDS.filter((k) => !elsewhere.includes(k)), env, fetchImpl, token });
   const work = { schema: WORK_SCHEMA, kinds: {} };
+  let toMark = false;
   for (const kind of KINDS) {
+    if (elsewhere.includes(kind)) {
+      const marked = markerState(args.data, kind) === "readable";
+      toMark ||= !marked;
+      work.kinds[kind] = "elsewhere";
+      log(`${kind}: signed elsewhere (${ELSEWHERE_VARIABLE}); not asked for and not signed here${marked ? "" : ", and this run writes its marker"}`);
+      continue;
+    }
     const r = got[kind];
     let status = r.status;
     let said = `refused (${r.why})`;
@@ -102,13 +120,18 @@ export async function main(argv, { env = process.env, fetchImpl = fetch, token =
   }
   fs.writeFileSync(path.join(args.out, "work.json"), `${JSON.stringify(work, null, 2)}\n`);
   const statuses = Object.values(work.kinds);
-  const todo = statuses.includes("fetched");
+  const todo = statuses.includes("fetched") || toMark;
   const failed = statuses.includes("refused") || statuses.includes("overdue");
   appendTo("GITHUB_OUTPUT", `todo=${todo}`, env);
   appendTo("GITHUB_OUTPUT", `failed=${failed}`, env);
   if (!todo && !failed) {
-    log("service door not open: nothing is signed, and every kind keeps its last signed documents");
-    appendTo("GITHUB_STEP_SUMMARY", "Service door not open. Nothing was signed; the next run asks again.", env);
+    if (statuses.includes("closed")) {
+      log("service door not open: nothing is signed, and every kind keeps its last signed documents");
+      appendTo("GITHUB_STEP_SUMMARY", "Service door not open. Nothing was signed; the next run asks again.", env);
+    } else {
+      log("every kind is signed elsewhere: nothing is signed here");
+      appendTo("GITHUB_STEP_SUMMARY", "Every kind is signed elsewhere. Nothing was signed here.", env);
+    }
   }
   return work;
 }

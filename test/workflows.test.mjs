@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
+import { ELSEWHERE_VARIABLE } from "../lib/elsewhere.mjs";
 import { environmentOf, KINDS, secretOf, SERVICE_ENVIRONMENT } from "../lib/kinds.mjs";
 import { ROOT } from "../lib/vendored.mjs";
 import { parseYaml } from "./yaml.mjs";
@@ -37,7 +38,12 @@ test("one_job_reads_one_kinds_key", () => {
     assert.equal(uncommented.split(secretOf(kind)).length - 1, 1, `${secretOf(kind)} is named by one leg`);
     assert.equal(uncommented.split(environmentOf(kind)).length - 1, 1, `${environmentOf(kind)} is named by one leg`);
   }
-  assert.ok(!/\bvars\./.test(spelled(wf)), "no repository variable is read anywhere in sign.yml");
+  // one repository variable is read, once, by one step of `work`; the other jobs learn it from the artifacts,
+  // so one run cannot see two values, and it is an environment value, never a piece of a shell line
+  assert.equal(uncommented.match(/\bvars\b/g).length, 1, "one repository variable is read, in one place");
+  assert.equal(uncommented.split(ELSEWHERE_VARIABLE).length - 1, 2, "it is named where it is read and nowhere else");
+  assert.deepEqual(work.steps.filter((s) => spelled(s).includes("vars")).map((s) => [s.id, s.env]), [["fetch", { [ELSEWHERE_VARIABLE]: `\${{ vars.${ELSEWHERE_VARIABLE} }}` }]]);
+  assert.ok(work.steps.every((s) => !/\$\{\{/.test(s.run ?? "")), "no expression is pasted into a shell line of `work`");
   assert.ok(!/GITHUB_(ENV|PATH)/.test(uncommented), "no step writes another step's environment or PATH");
 
   // work: the token for the service, and no secret

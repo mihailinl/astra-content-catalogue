@@ -13,10 +13,12 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { main as dataMain } from "../bin/data.mjs";
+import { main as fetchMain } from "../bin/fetch.mjs";
 import { main as prepareMain } from "../bin/prepare.mjs";
 import { main as signMain } from "../bin/sign.mjs";
 import { main as verifyMain } from "../bin/verify.mjs";
-import { scratch } from "./helpers.mjs";
+import { KINDS } from "../lib/kinds.mjs";
+import { scratch, seedSecret } from "./helpers.mjs";
 
 export const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
 
@@ -106,4 +108,34 @@ export function legOf(t, { remote, kind, exportsDir, trust, secret, now }) {
       return { signed: report, line: line(), exit, failedAt, log, data: dataV };
     },
   };
+}
+
+/**
+ * A whole run of sign.yml: `work`, and then, only when it says `todo`, the
+ * three jobs of all five kinds, job after job as the workflow orders them.
+ *
+ * `door(kind)` is the service's answer. `elsewhere` is the repository variable
+ * CONTENT_KINDS_SIGNED_ELSEWHERE as `vars` gives it; undefined leaves it out of
+ * the environment.
+ */
+export async function runWorkflow(t, { remote, trust, now, door, elsewhere, beforePublish = () => {} }) {
+  const dir = scratch(t, "run");
+  const exportsDir = path.join(dir, "exports");
+  const outputs = path.join(dir, "outputs");
+  const data = path.join(dir, "data");
+  const log = [];
+  assert.equal(dataMain(["open", "--dir", data, "--remote", remote], { env: {}, log: () => {} }), 0);
+  const { impl, calls } = fakeFetch(door);
+  const env = { ...OIDC_ENV, GITHUB_OUTPUT: outputs, ...(elsewhere === undefined ? {} : { CONTENT_KINDS_SIGNED_ELSEWHERE: elsewhere }) };
+  const work = await fetchMain(["--out", exportsDir, "--data", data], { env, fetchImpl: impl, log: (l) => log.push(l), now });
+  const said = Object.fromEntries(fs.readFileSync(outputs, "utf8").trim().split("\n").map((l) => l.split("=")));
+  const out = { kinds: work.kinds, todo: said.todo, failed: said.failed, asked: calls.doors.map((d) => d.kind), log, legs: {} };
+  if (said.todo !== "true") return out;
+  const legs = KINDS.map((kind) => [kind, legOf(t, { remote, kind, exportsDir, trust, secret: seedSecret(trust.seeds[kind].current), now })]);
+  for (const [, leg] of legs) leg.prepare();
+  for (const [, leg] of legs) leg.sign();
+  beforePublish();
+  for (const [, leg] of legs) leg.publish();
+  for (const [kind, leg] of legs) out.legs[kind] = leg.done();
+  return out;
 }

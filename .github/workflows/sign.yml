@@ -12,7 +12,11 @@
 #             whose door is not open (HTTP 404, or `unavailable`) is left
 #             alone, quietly, if it has never been published or was signed
 #             within the last twelve hours; a published kind left longer than
-#             that fails the run.
+#             that fails the run. A kind listed in the repository variable
+#             CONTENT_KINDS_SIGNED_ELSEWHERE is not asked for and not signed
+#             (README, "Leaving a kind to another signer"). Only this job
+#             reads the variable; the others learn it from the artifacts, so
+#             that one run cannot see two values.
 #   prepare   one leg per kind. No key, no environment, a token that can only
 #             read. Reads the answer and the kind's last signed pair on
 #             `data`, runs the specification's checker, and uploads the
@@ -93,13 +97,15 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Open the data branch (to see when each kind was last signed)
+      - name: Open the data branch (when each kind was last signed, and which are marked as signed elsewhere)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node bin/data.mjs open --dir "$RUNNER_TEMP/data"
 
       - name: Ask the service for each kind, and check each answer
         id: fetch
+        env:
+          CONTENT_KINDS_SIGNED_ELSEWHERE: ${{ vars.CONTENT_KINDS_SIGNED_ELSEWHERE }}
         run: node bin/fetch.mjs --out "$RUNNER_TEMP/exports" --data "$RUNNER_TEMP/data"
 
       - name: Hand the checked answers to the preparing legs
