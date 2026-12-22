@@ -32,10 +32,11 @@ Wake and Sign, in that order.
    audience `https://api.minice.ai/plugins/v1/content`, one token per call.
    It runs in the environment `content-service` and holds **no secret**. The
    service address is a constant in the code: no variable can send the token
-   elsewhere. Each answer is written to a scratch file, held to the export
-   schema, to freshness and to the kind's document schemas and rules, and
-   only then copied where the job's artifact is taken from; an answer that
-   fails never becomes an artifact.
+   elsewhere. A kind that another signer signs is not asked for (see
+   "Leaving a kind to another signer"). Each answer is written to a scratch
+   file, held to the export schema, to freshness and to the kind's document
+   schemas and rules, and only then copied where the job's artifact is taken
+   from; an answer that fails never becomes an artifact.
 2. Then each kind goes through three jobs, each on a fresh runner of its
    own. What passes from `prepare` to the later jobs is an artifact of
    fixed file names, admitted file by file (name, regular file, size bound)
@@ -100,7 +101,8 @@ Wake and Sign, in that order.
    moves forward.
 
    A kind whose answer is the one signed less than six hours ago, under the
-   key the job holds, is left as it is.
+   key the job holds, is left as it is, unless another signer signed the kind
+   in between.
 3. The plugins service mirrors `data`, verifies each pair again exactly as a
    client does, and serves it.
 
@@ -125,6 +127,47 @@ in the new document, publishes it, and then **fails the run**. The row stays
 until the service lifts it or states it again, and the run keeps failing
 until then, so that the difference is looked at by a person.
 
+### Leaving a kind to another signer
+
+The repository variable `CONTENT_KINDS_SIGNED_ELSEWHERE` lists the kinds that
+another service signs with the same keys: kind names separated by commas or
+spaces, for example `commands, packs`. Unset or empty, all five kinds are
+signed here. The `work` job reads it once per run. A name that is not a
+kind's, or is there twice, fails the run before anything is signed
+(`E_ELSEWHERE_UNKNOWN`, `E_ELSEWHERE_REPEATED`), for **all** kinds, until it is
+corrected.
+
+```sh
+REPO=mihailinl/astra-content-catalogue
+gh variable set CONTENT_KINDS_SIGNED_ELSEWHERE --repo "$REPO" --body "commands"   # the whole list, not an addition
+gh variable delete CONTENT_KINDS_SIGNED_ELSEWHERE --repo "$REPO"                  # all five signed here again
+gh workflow run sign.yml --repo "$REPO"                                           # now, rather than at the next run
+```
+
+**Switching a kind off.** Add it to the list and start a run. The first run
+that sees it writes `elsewhere/<kind>.json` to `data`, in one commit; the
+kind's two documents and its state stay as they are, and later runs write
+nothing for it. Let the other signer start only when that file is on `data`:
+a run that started before the variable was set may still sign the kind, and
+only that file tells this signer, later, that somebody else has signed.
+
+**Switching it back on.** Stop the other signer, take the kind out of the
+list and start a run. Nothing else is needed. That run signs the kind even if
+its answer has not changed and its last signature here is fresh, because
+clients have seen the other signer's newer serial and refuse the pair on
+`data`; the same commit removes `elsewhere/<kind>.json`. If the service's door
+for the kind is shut, or a push fails, the file stays and the next run tries
+again. The other signer's serial has to be the second it signs at, as it is
+here: clients would refuse this one's for as long as a serial they have seen
+is ahead of the clock. If the other signer has signed with the kind's **next** key, first put
+that key here (`owner/secrets.sh <keys-dir> --rotate <kind>`): clients that
+have seen the next key refuse the current one.
+
+**A listed kind that nobody signs goes stale.** This repository does not
+watch it: its runs stay green, and after 26 hours without a new signature
+clients treat the kind's documents as stale. Whoever lists a kind makes sure
+that the other signer signs it.
+
 ### What is on `data`
 
 | path | what |
@@ -132,6 +175,7 @@ until then, so that the difference is looked at by a person.
 | `registry/v1/<kind>/index.json` | the signed index, as RFC 8785 canonical JSON |
 | `registry/v1/<kind>/withdrawn.json` | the signed withdrawn document, the same |
 | `state/<kind>.json` | `state_sha256` of the answer signed last, its `issued_at`, the `key_id`, and how many rows were kept (`astra.content.signer-state/1`) |
+| `elsewhere/<kind>.json` | only while another signer signs the kind, and until this one has signed it again: the kind and `since`, the second it was left (`astra.content.signer-elsewhere/1`) |
 
 ## Keys
 
@@ -181,8 +225,8 @@ It **cannot**:
 - remove a published withdrawn row without saying so: the row is kept and the
   run fails;
 - put anything beside the documents into this repository: a member outside
-  the export schema is refused, and only `registry/` and `state/` are
-  committed.
+  the export schema is refused, and only `registry/`, `state/` and
+  `elsewhere/` are committed.
 
 A stolen key of one kind can sign that kind's two documents and nothing
 else, until the kind is rotated.
@@ -249,8 +293,10 @@ git log --first-parent --format='%h %an %s' -- "registry/v1/$K" "state/$K.json" 
 ```
 
 Every commit the workflow made is by `astra-content-catalogue` and reads
-`sign <kind>: issued_at <second> under <key id>`. Anything else on `data`
-was written by somebody else, and is the first thing to understand.
+`sign <kind>: issued_at <second> under <key id>`, or
+`leave <kind>: signed elsewhere since <second>` for a marker alone. Anything
+else on `data` was written by somebody else, and is the first thing to
+understand.
 
 **`E_PREVIOUS_UNVERIFIED` after a key ceremony.** A ceremony that removed
 **both** keys a pair could have been signed with (it should not be needed:
@@ -423,6 +469,7 @@ commit in a checkout of the source. They are never edited here.
 | `lib/keystep.mjs` | what the job with the key does, and all it can import |
 | `lib/workdir.mjs` | the two artifacts: their file names, size bounds, and how they are admitted |
 | `lib/recovery.mjs`, `recovery.json` | pairs an administrator has named to build on (see "When a kind cannot be signed over what data holds") |
+| `lib/elsewhere.mjs` | the kinds left to another signer: the variable, and the marker on `data` |
 | `lib/state.mjs` | the last signed pair on `data`, proven before use |
 | `lib/carry.mjs` | which earlier rows are kept, and how a lift names a row |
 | `lib/export.mjs` | `astra.content.export/1`, exactly, and fresh |
