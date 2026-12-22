@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Minice — https://minice.ai
 //
-// A stand-in for `gh`, for rehearsing owner/ without GitHub. A test copies it
+// A stand-in for `gh`, for rehearsing owner/ without GitHub. It has no .mjs in its
+// name because `node --test` would run it as a test. A test copies it
 // to a scratch directory as `gh` and puts that directory first on PATH. It
 // keeps its state in state.json and one line per call in calls.jsonl, both
 // beside itself, and answers only the calls owner/ makes: anything else exits
