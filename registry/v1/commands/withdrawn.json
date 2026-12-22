@@ -1,1 +1,1 @@
-{"signatures":[{"key_id":"astra-commands-2026a","sig":"spyugwE9+z+YHMg75UEyrsl/RCfb3yI2MNifgzuo4gieaaptwxUJ3+BiQfYlE9NnzboBoc3h17zWEwzR8AycDg=="}],"signed":{"expires_at":1798480377,"issued_at":1797875577,"lifts":[],"rows":[],"schema":"astra.commands.withdrawn/1","serial":1797875577}}
+{"signatures":[{"key_id":"astra-commands-2026a","sig":"xNunBCPNRb8moR6Z/NMYqEow3LwrEjIuJJyJVtwYmO+sIp86FRU1pZH9FAh8tP2TvKwRQfXxOnEDAp/DGg26DA=="}],"signed":{"expires_at":1798502209,"issued_at":1797897409,"lifts":[],"rows":[],"schema":"astra.commands.withdrawn/1","serial":1797897409}}
