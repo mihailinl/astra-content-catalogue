@@ -111,12 +111,21 @@ pair; the other kinds are signed as usual. A failed step prints a code such
 as `E_EXPORT_STALE` and, at most, a location spelt in the schema's own
 words. It never prints a value or a member name from the answer.
 
+**Do not re-run some of a run's jobs.** Which kinds are signed is decided
+once per run, by `work`. "Re-run failed jobs", or the re-run of one job,
+starts later jobs again on that old decision, and by then another signer may
+sign the kind (below). So a job refuses what another run or attempt left
+(`E_OTHER_RUN`), also when nothing has changed. Start a new run, or wait about
+ten minutes for the next; "Re-run all jobs" works as well, because `work` then
+decides again.
+
 **When the service door is not open** for a kind (HTTP 404, or `unavailable`)
 that kind is left alone and the run stays green, provided the kind has never
 been published or was signed within the last twelve hours. A published kind
 whose door has stayed shut for longer fails the run, because its withdrawn
-document is going stale. Each kind is judged by itself. Any other refusal
-fails the run.
+document is going stale. For a kind that was never published here but was left
+to another signer (below), the twelve hours start when it was left. Each kind
+is judged by itself. Any other refusal fails the run.
 
 ### A withdrawn row leaves only through a lift
 
@@ -147,21 +156,36 @@ gh workflow run sign.yml --repo "$REPO"                                         
 **Switching a kind off.** Add it to the list and start a run. The first run
 that sees it writes `elsewhere/<kind>.json` to `data`, in one commit; the
 kind's two documents and its state stay as they are, and later runs write
-nothing for it. Let the other signer start only when that file is on `data`:
-a run that started before the variable was set may still sign the kind, and
-only that file tells this signer, later, that somebody else has signed.
+nothing for it. Let the other signer start only when a run that **started
+after the change** has finished **and** the file is on `data`. A run that
+started before the change may still sign the kind; the file may be an old one,
+from the last time the kind was listed; and only that file tells this signer,
+later, that somebody else has signed.
 
 **Switching it back on.** Stop the other signer, take the kind out of the
-list and start a run. Nothing else is needed. That run signs the kind even if
+list and start a run. That run signs the kind even if
 its answer has not changed and its last signature here is fresh, because
 clients have seen the other signer's newer serial and refuse the pair on
 `data`; the same commit removes `elsewhere/<kind>.json`. If the service's door
 for the kind is shut, or a push fails, the file stays and the next run tries
-again. The other signer's serial has to be the second it signs at, as it is
-here: clients would refuse this one's for as long as a serial they have seen
-is ahead of the clock. If the other signer has signed with the kind's **next** key, first put
-that key here (`owner/secrets.sh <keys-dir> --rotate <kind>`): clients that
+again. If the other signer has signed with the kind's **next** key, put that
+key here first (`owner/secrets.sh <keys-dir> --rotate <kind>`): clients that
 have seen the next key refuse the current one.
+
+Then check two things, which this repository cannot see because it never reads
+what the other signer published:
+
+- **The new serial is above the other signer's last.** The serial here is the
+  second of the run. If the other signer gave a later one, clients refuse the
+  new pair, and the runs that follow do not mend it: to them the kind is
+  freshly signed and `unchanged`, for up to six hours. In that case wait until
+  the clock is past that serial, list the kind again, wait for its file on
+  `data`, and take it out once more.
+- **No withdrawn row is missing.** Compare the other signer's last
+  `withdrawn.json` with the new one. The signer keeps the rows of the last pair
+  on `data` (above). A row that only the other signer had published is not
+  there, so if the service's answer omits it without a lift, it disappears
+  here without a failed run; the service then has to state it again.
 
 **A listed kind that nobody signs goes stale.** This repository does not
 watch it: its runs stay green, and after 26 hours without a new signature
@@ -222,8 +246,10 @@ It **cannot**:
   client keep a floor per document;
 - make a client fetch from an address it chose: an entry carries no address,
   only digests, and a client hashes what it downloads;
-- remove a published withdrawn row without saying so: the row is kept and the
-  run fails;
+- remove a withdrawn row that this repository published without saying so: the
+  row is kept and the run fails. A row that only another signer published,
+  while the kind was left to it, is not covered (see "Leaving a kind to
+  another signer");
 - put anything beside the documents into this repository: a member outside
   the export schema is refused, and only `registry/`, `state/` and
   `elsewhere/` are committed.
@@ -382,7 +408,7 @@ checkout, with one artifact of four named files as its only input. What
 still stands beside the key:
 
 - **The code on `main`, and the actions it pins.** The key job runs this
-  repository's code at the run's commit, the runner's own Node, and three
+  repository's code at the run's commit, the runner's own Node, and two
   actions (`checkout`, `download-artifact`) pinned by commit. Whoever can change `main` or those pins can read the key. That is
   the admin role, through the ruleset.
 - **GitHub.** Its secret store, its runners and its artifact storage are
