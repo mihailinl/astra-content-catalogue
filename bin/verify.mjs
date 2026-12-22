@@ -16,13 +16,17 @@
 // rebuilt from it and the prepared bodies (lib/workdir.mjs, signedFromLine)
 // and then checked as if the key job had written it. The order's second must
 // be within the window of this job's own clock and later than the serial of
-// the pair this job verified on `data`.
+// the pair this job verified on `data`, and the order must come from this run
+// and attempt (lib/workdir.mjs, assertRun).
 //
 // It leaves <signed>/report.json for the publishing step:
 //   signed        the three files are in the data directory; `carried`
 //                 counts rows kept that the answer omitted
 //   unchanged     the same answer was signed less than six hours ago
 //   closed        the service door was not open; nothing to do
+//   elsewhere     another signer signs the kind; `since` is the second of the
+//                 marker written into the data directory, null when `data`
+//                 already had it
 //   not-prepared, not-signed
 //                 the kind failed in an earlier job, which says why; nothing
 //                 to do here
@@ -36,7 +40,7 @@ import { assertKind, Refused } from "../lib/kinds.mjs";
 import { verifyAndInstall } from "../lib/pipeline.mjs";
 import { loadRecovery } from "../lib/recovery.mjs";
 import { loadTrust } from "../lib/trust.mjs";
-import { signedFromLine } from "../lib/workdir.mjs";
+import { runOf, signedFromLine } from "../lib/workdir.mjs";
 
 export const REPORT_SCHEMA = "astra.content.signer-report/1";
 
@@ -48,6 +52,7 @@ export function main(argv, { env = process.env, now = Math.floor(Date.now() / 10
     signedFromLine(env.SIGNED_RESULT ?? "", args.work, args.signed, kind);
     const report = verifyAndInstall({
       now,
+      run: runOf(env),
       kind,
       workDir: args.work,
       signedDir: args.signed,
@@ -64,7 +69,9 @@ export function main(argv, { env = process.env, now = Math.floor(Date.now() / 10
           ? `${kind}: unchanged since ${report.issued_at}; not signed again`
           : report.outcome === "closed"
             ? `${kind}: service door not open`
-            : `${kind}: ${report.outcome === "not-prepared" ? "not prepared" : "not signed"} in an earlier job; nothing to publish`;
+            : report.outcome === "elsewhere"
+              ? `${kind}: signed elsewhere${report.since === null ? "" : `; marked at ${report.since}`}`
+              : `${kind}: ${report.outcome === "not-prepared" ? "not prepared" : "not signed"} in an earlier job; nothing to publish`;
     log(line);
     appendTo("GITHUB_STEP_SUMMARY", line, env);
     return 0;

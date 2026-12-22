@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Minice — https://minice.ai
 //
-// A rehearsal of owner/ against a stand-in `gh` (test/fixtures/fake-gh.mjs)
+// A rehearsal of owner/ against a stand-in `gh` (test/fixtures/fake-gh)
 // and keys made for the test. Nothing here reaches GitHub or reads a real key.
 
 import assert from "node:assert/strict";
@@ -23,7 +23,7 @@ let createdState = null;
 /** A directory holding `gh`, to put first on PATH. Unless `bare`, owner/create.sh has been run against it. */
 function fakeGh(t, { bare = false } = {}) {
   const bin = scratch(t, "gh");
-  fs.copyFileSync(path.join(ROOT, "test", "fixtures", "fake-gh.mjs"), path.join(bin, "gh"));
+  fs.copyFileSync(path.join(ROOT, "test", "fixtures", "fake-gh"), path.join(bin, "gh"));
   fs.chmodSync(path.join(bin, "gh"), 0o755);
   if (!bare) {
     // owner/create.sh is run against the stand-in once, and each later stand-in starts from what it left
