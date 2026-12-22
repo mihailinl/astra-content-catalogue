@@ -46,7 +46,7 @@ import path from "node:path";
 
 import { appendTo, isMain, parseArgs, runAsCommand } from "../lib/args.mjs";
 import { everHeld } from "../lib/data.mjs";
-import { ELSEWHERE_VARIABLE, markerState, parseElsewhere } from "../lib/elsewhere.mjs";
+import { ELSEWHERE_VARIABLE, markedSince, markerState, parseElsewhere } from "../lib/elsewhere.mjs";
 import { CLOSED_MAX_AGE, documentPath, KINDS, Refused } from "../lib/kinds.mjs";
 import { admitAnswer } from "../lib/pipeline.mjs";
 import { fetchAll } from "../lib/service.mjs";
@@ -61,9 +61,13 @@ export const WORK_SCHEMA = "astra.content.signer-work/1";
  * files having been removed included. Nothing is verified here and nothing
  * needs to be: this only decides whether a quiet run becomes a failed one,
  * and whatever cannot be read makes it fail.
+ *
+ * A kind that was never published here and has a marker was left to another
+ * signer: the marker's second stands for a last signature, so that a kind
+ * nobody signs any more does not stay quiet for ever.
  */
 export function lastSigned(dataDir, kind) {
-  if (!everHeld({ dir: dataDir, kind })) return null;
+  if (!everHeld({ dir: dataDir, kind })) return markedSince(dataDir, kind);
   try {
     const serial = JSON.parse(fs.readFileSync(path.join(dataDir, documentPath(kind, "withdrawn")), "utf8")).signed.issued_at;
     return Number.isSafeInteger(serial) ? serial : NaN;
@@ -112,12 +116,13 @@ export async function main(argv, { env = process.env, fetchImpl = fetch, token =
       }
     } else if (status === "closed") {
       const last = lastSigned(args.data, kind);
+      const was = everHeld({ dir: args.data, kind }) ? "last signed" : "left to another signer";
       if (last === null) said = `service door not open (${r.why}); the kind has never been published`;
-      else if (quiet(last, now)) said = `service door not open (${r.why}); last signed ${now - last} s ago`;
+      else if (quiet(last, now)) said = `service door not open (${r.why}); ${was} ${now - last} s ago`;
       else {
         status = "overdue";
         const when = Number.isNaN(last) ? "at a time that cannot be read" : last > now ? "at a time in the future" : `${now - last} s ago`;
-        said = `service door not open (${r.why}) and the kind was last signed ${when}: this run fails`;
+        said = `service door not open (${r.why}) and the kind was ${was} ${when}: this run fails`;
       }
     }
     work.kinds[kind] = status;

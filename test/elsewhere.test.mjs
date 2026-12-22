@@ -12,7 +12,7 @@ import { test } from "node:test";
 
 import { main as fetchMain } from "../bin/fetch.mjs";
 import { openData, publishData } from "../lib/data.mjs";
-import { ELSEWHERE_VARIABLE, parseElsewhere } from "../lib/elsewhere.mjs";
+import { ELSEWHERE_VARIABLE, markerState, parseElsewhere } from "../lib/elsewhere.mjs";
 import { CLOSED_MAX_AGE, documentPath, KINDS, markerPath, Refused, RESIGN_AFTER, statePath } from "../lib/kinds.mjs";
 import { leaveOrder, verifyAndInstall } from "../lib/pipeline.mjs";
 import { ROOT } from "../lib/vendored.mjs";
@@ -182,6 +182,11 @@ test("a kind that was never published can be left and taken back, on a data bran
   // a marker is not a publication: a shut door is still quiet, and the first signing is still a first signing
   const shutDoor = await at(NOW + 60, { door: shut });
   assert.deepEqual([shutDoor.kinds.animsets, shutDoor.failed], ["closed", "false"]);
+  assert.ok(shutDoor.log.includes("animsets: service door not open (HTTP 404); left to another signer 60 s ago"));
+  // but the marker's second starts the twelve hours, or a kind nobody signs any more would stay quiet for ever
+  assert.equal((await at(NOW + CLOSED_MAX_AGE, { door: shut })).kinds.animsets, "closed");
+  const overdue = await at(NOW + CLOSED_MAX_AGE + 1, { door: shut });
+  assert.deepEqual([overdue.kinds.animsets, overdue.kinds.packs, overdue.failed], ["overdue", "closed", "true"]);
   assert.equal((await at(NOW + 120)).legs.animsets.signed.outcome, "signed");
   assert.deepEqual(filesAt(remote), [documentPath("animsets", "index"), documentPath("animsets", "withdrawn"), statePath("animsets")]);
 });
@@ -362,6 +367,20 @@ test("a job knows its run from GitHub's own variables; by hand there is none, an
   for (const [left, mine] of [[null, run], [undefined, run], [run, null], [{ ...run, attempt: "1" }, run], [{ ...run, id: "18" }, run], [{ id: 17, attempt: 2 }, run]]) {
     assert.throws(() => assertRun(left, mine), refusal("E_OTHER_RUN"));
   }
+});
+
+test("a file with the name of the markers' directory: a listed kind is refused by name, the others are signed", async (t) => {
+  const { remote, at } = await signedOnce(t, "commands", "models");
+  push(t, remote, (dir) => {
+    fs.writeFileSync(path.join(dir, "elsewhere"), "x");
+    assert.equal(markerState(dir, "commands"), "absent", "no kind has a marker in a file");
+  });
+  const now = NOW + RESIGN_AFTER;
+  const r = await at(now, { elsewhere: "commands" });
+  assert.deepEqual([r.kinds.commands, r.todo, r.legs.commands.failedAt], ["elsewhere", "true", "verify"]);
+  assert.ok(r.legs.commands.log.includes("commands: not published (E_MARKER_PLACE at elsewhere: a file on data has this directory's name; remove it); the last signed documents stay"));
+  assert.equal(r.legs.models.signed.outcome, "signed");
+  assert.equal(r.legs.models.exit, 0);
 });
 
 test("a directory of data whose last file went is committed as gone", (t) => {
