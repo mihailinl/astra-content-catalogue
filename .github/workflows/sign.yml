@@ -52,7 +52,8 @@
 # A run signs only when its `work` job ran too. "Re-run failed jobs" and the
 # re-run of one job start later jobs on an old decision about which kinds are
 # signed here, so every job refuses what another run or attempt left
-# (E_OTHER_RUN; lib/workdir.mjs, assertRun). Start a new run, or re-run all jobs.
+# (E_OTHER_RUN; lib/workdir.mjs, assertRun), and `work` refuses a second attempt
+# (E_RERUN). Start a new run instead.
 #
 # A leg's environment and secret are spelt out in the `sign` matrix below, one
 # line each, and test/workflows.test.mjs holds that table to lib/kinds.mjs.

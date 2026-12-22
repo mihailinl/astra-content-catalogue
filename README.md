@@ -111,13 +111,12 @@ pair; the other kinds are signed as usual. A failed step prints a code such
 as `E_EXPORT_STALE` and, at most, a location spelt in the schema's own
 words. It never prints a value or a member name from the answer.
 
-**Do not re-run some of a run's jobs.** Which kinds are signed is decided
-once per run, by `work`. "Re-run failed jobs", or the re-run of one job,
-starts later jobs again on that old decision, and by then another signer may
-sign the kind (below). So a job refuses what another run or attempt left
-(`E_OTHER_RUN`), also when nothing has changed. Start a new run, or wait about
-ten minutes for the next; "Re-run all jobs" works as well, because `work` then
-decides again.
+**Never re-run a run; start a new one,** or wait about ten minutes for the
+next. Which kinds are signed is decided once per run, by `work`. "Re-run
+failed jobs", or the re-run of one job, starts later jobs again on that old
+decision, and by then another signer may sign the kind (below). So a job
+refuses what another run or attempt left (`E_OTHER_RUN`), and `work` refuses
+to start in a second attempt (`E_RERUN`), also when nothing has changed.
 
 **When the service door is not open** for a kind (HTTP 404, or `unavailable`)
 that kind is left alone and the run stays green, provided the kind has never

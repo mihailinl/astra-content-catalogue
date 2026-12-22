@@ -83,6 +83,8 @@ export async function main(argv, { env = process.env, fetchImpl = fetch, token =
   const args = parseArgs(argv, ["out", "data"]);
   const elsewhere = parseElsewhere(env[ELSEWHERE_VARIABLE]);
   const run = runOf(env);
+  // A re-run of the whole run might be given the variable as it was then; a new run surely reads it afresh.
+  if (run !== null && run.attempt !== "1") throw new Refused("E_RERUN", "this run has been started again", "", "a run is never signed twice; start a new run of Sign instead");
   fs.mkdirSync(args.out, { recursive: true });
   const got = await fetchAll({ kinds: KINDS.filter((k) => !elsewhere.includes(k)), env, fetchImpl, token });
   const work = { schema: WORK_SCHEMA, run, kinds: {}, marked: KINDS.filter((k) => markerState(args.data, k) !== "absent") };

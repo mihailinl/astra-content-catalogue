@@ -301,7 +301,7 @@ test("a key job that did something for a kind left to another signer is refused"
   }
 });
 
-const OTHER_RUN = "E_OTHER_RUN: from another run or attempt; start a new run of Sign instead of re-running some of its jobs";
+const OTHER_RUN = "E_OTHER_RUN: from another run or attempt; start a new run of Sign instead of re-running this one";
 
 test("re-running the failed jobs of a run that fetched a kind does not sign it once it is left to another signer", async (t) => {
   const { remote, at } = await signedOnce(t, "commands");
@@ -336,7 +336,7 @@ test("re-running a publishing job does not sign a kind that was listed again und
   assert.equal(tip(remote), marked);
 });
 
-test("the key job signs no order of another attempt or run; a re-run of all jobs signs", async (t) => {
+test("the key job signs no order of another attempt or run, a re-run of all jobs signs nothing, and a new run signs", async (t) => {
   const { remote, at } = await signedOnce(t, "commands");
   const now = NOW + RESIGN_AFTER;
   const hook = path.join(remote, "hooks", "pre-receive");
@@ -348,9 +348,12 @@ test("the key job signs no order of another attempt or run; a re-run of all jobs
     const again = a.legs.commands.rerun(["sign"], { run, now: now + 60 });
     assert.deepEqual(JSON.parse(again.line), { schema: "astra.content.signer-result/1", kind: "commands", outcome: "refused", code: "E_OTHER_RUN" });
   }
-  // all jobs again: `work` decides anew, and its artifacts are this attempt's
-  const all = await at(now + 120, { run: { id: a.run.id, attempt: "2" } });
-  assert.deepEqual([all.legs.commands.exit, all.legs.commands.signed.outcome], [0, "signed"]);
+  // all jobs again: `work` itself refuses, because GitHub might hand it the variable of the first attempt
+  const before = tip(remote);
+  await assert.rejects(at(now + 90, { run: { id: a.run.id, attempt: "2" } }), refusal("E_RERUN"));
+  assert.equal(tip(remote), before);
+  const fresh = await at(now + 120);
+  assert.deepEqual([fresh.legs.commands.exit, fresh.legs.commands.signed.outcome], [0, "signed"]);
   assert.equal(serialOf(remote, "commands"), now + 120);
 });
 
