@@ -47,6 +47,7 @@ export function main(argv, { env = process.env, now = Math.floor(Date.now() / 10
     if (result.outcome === "signed") log(`${kind}: signed with ${result.key_id}`);
     else if (result.outcome === "unchanged") log(`${kind}: unchanged; not signed again`);
     else if (result.outcome === "closed") log(`${kind}: service door not open`);
+    else if (result.outcome === "elsewhere") log(`${kind}: signed elsewhere; nothing to sign`);
     else log(`${kind}: not prepared; nothing to sign`);
     if (result.role === "next") {
       // not a failure: a rotation in progress (README, "Rotating a key")

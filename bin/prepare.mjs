@@ -12,6 +12,8 @@
 //
 // <work> always ends holding an order. `prepared`: with the bodies, for the
 // key job. `closed`: the kind's door was not open; the later jobs do nothing.
+// `elsewhere`: another signer signs the kind; the key job does nothing, and
+// the publishing job writes the kind's marker if `data` has none.
 // `refused`: the kind cannot be signed; this command exits 1, the later jobs
 // do nothing, and the kind's last signed documents stay as they are.
 
@@ -24,6 +26,7 @@ import { assertKind, Refused } from "../lib/kinds.mjs";
 import { leaveOrder, prepareKind } from "../lib/pipeline.mjs";
 import { loadRecovery } from "../lib/recovery.mjs";
 import { loadTrust } from "../lib/trust.mjs";
+import { LEFT_ALONE } from "../lib/workdir.mjs";
 
 export function main(argv, { env = process.env, now = Math.floor(Date.now() / 1000), roots, log = console.log, recovery } = {}) {
   const args = parseArgs(argv, ["kind", "exports", "data", "trust", "work"]);
@@ -33,9 +36,9 @@ export function main(argv, { env = process.env, now = Math.floor(Date.now() / 10
   try {
     const workFile = path.join(args.exports, "work.json");
     const status = fs.existsSync(workFile) ? JSON.parse(fs.readFileSync(workFile, "utf8"))?.kinds?.[kind] : undefined;
-    if (status === "closed") {
-      leaveOrder(args.work, kind, "closed");
-      log(`${kind}: service door not open`);
+    if (LEFT_ALONE.includes(status)) {
+      leaveOrder(args.work, kind, status);
+      log(`${kind}: ${status === "closed" ? "service door not open" : "signed elsewhere"}`);
       return 0;
     }
     if (status !== "fetched") throw new Refused("E_EXPORT_ABSENT", `the work job left no export for ${kind}`);
@@ -50,7 +53,7 @@ export function main(argv, { env = process.env, now = Math.floor(Date.now() / 10
       everHeld: everHeld({ dir: args.data, kind }),
       accepted: recovery ?? loadRecovery(),
     });
-    log(`${kind}: prepared for ${order.now}${order.carried ? `; ${order.carried} withdrawn row(s) kept that the answer omitted` : ""}`);
+    log(`${kind}: prepared for ${order.now}${order.carried ? `; ${order.carried} withdrawn row(s) kept that the answer omitted` : ""}${order.marked ? "; another signer signed it until now, so it is signed again even if nothing changed" : ""}`);
     return 0;
   } catch (e) {
     if (!(e instanceof Refused)) throw e;

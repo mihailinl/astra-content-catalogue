@@ -23,6 +23,9 @@
 //                 counts rows kept that the answer omitted
 //   unchanged     the same answer was signed less than six hours ago
 //   closed        the service door was not open; nothing to do
+//   elsewhere     another signer signs the kind; `since` is the second of the
+//                 marker written into the data directory, null when `data`
+//                 already had it
 //   not-prepared, not-signed
 //                 the kind failed in an earlier job, which says why; nothing
 //                 to do here
@@ -64,7 +67,9 @@ export function main(argv, { env = process.env, now = Math.floor(Date.now() / 10
           ? `${kind}: unchanged since ${report.issued_at}; not signed again`
           : report.outcome === "closed"
             ? `${kind}: service door not open`
-            : `${kind}: ${report.outcome === "not-prepared" ? "not prepared" : "not signed"} in an earlier job; nothing to publish`;
+            : report.outcome === "elsewhere"
+              ? `${kind}: signed elsewhere${report.since === null ? "" : `; marked at ${report.since}`}`
+              : `${kind}: ${report.outcome === "not-prepared" ? "not prepared" : "not signed"} in an earlier job; nothing to publish`;
     log(line);
     appendTo("GITHUB_STEP_SUMMARY", line, env);
     return 0;
