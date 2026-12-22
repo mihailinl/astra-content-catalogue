@@ -5,82 +5,28 @@
 // repository on disk: opened, moved forward, never moved back.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
 import { main as dataMain } from "../bin/data.mjs";
-import { main as prepareMain } from "../bin/prepare.mjs";
-import { main as signMain } from "../bin/sign.mjs";
-import { main as verifyMain } from "../bin/verify.mjs";
 import { documentPath, KINDS, statePath } from "../lib/kinds.mjs";
 import { everHeld, openData, publishData } from "../lib/data.mjs";
 import { exportOf, golden, iso, NOW, scratch, seedSecret, throwawayTrust, writeExport } from "./helpers.mjs";
+import { bare, git, legOf } from "./jobs.mjs";
 
-const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
-function bare(t) {
-  const dir = scratch(t, "remote");
-  execFileSync("git", ["init", "-q", "--bare", "-b", "main", dir]);
-  return dir;
-}
 const filesAt = (remote, ref = "data") => git(remote, "ls-tree", "-r", "--name-only", ref).split("\n").filter(Boolean);
 
-/**
- * One kind through the three jobs of sign.yml that follow `work`, against
- * `remote`, as the workflow runs them: `prepare` (open data, prepare), `sign`
- * (the key, alone) and `publish` (open data afresh, verify, publish). Each job
- * has its own data checkout and hands on only its artifact directory. A step
- * that exits 1 ends its job; the later jobs still run, as `!cancelled()` lets
- * them, and find in the artifact that there is nothing for them to do.
- */
+/** One kind through the three jobs that follow `work` (test/jobs.mjs), its answer and status put where `work` leaves them. */
 function leg(t, { remote, kind, answer, trust, secret, now, status = "fetched" }) {
-  const dir = scratch(t, "leg");
-  const exportsDir = path.join(dir, "exports");
-  fs.mkdirSync(exportsDir);
+  const exportsDir = scratch(t, "exports");
   fs.writeFileSync(path.join(exportsDir, "work.json"), JSON.stringify({ kinds: { [kind]: status } }));
   if (answer) writeExport(exportsDir, kind, { ...answer, generated_at: iso(now) });
-  const trustFile = path.join(dir, "trust.json");
-  fs.writeFileSync(trustFile, JSON.stringify(trust.doc));
-  const prepared = path.join(dir, "prepared");
-  const keyOut = path.join(dir, "key-job"); // on the key job's runner only
-  const signed = path.join(dir, "signed"); // rebuilt by the publishing job
-  const outputs = path.join(dir, "outputs");
-  const log = [];
-  const o = { now, roots: trust.roots, log: (l) => log.push(l) };
-  const env = { CONTENT_SIGNING_KEY: secret, GITHUB_OUTPUT: outputs };
-  // what the publishing job reads: the key job's output for this kind, as `needs.sign.outputs[kind]`
-  const output = () => (fs.existsSync(outputs) ? fs.readFileSync(outputs, "utf8").split("\n").find((l) => l.startsWith(`${kind}=`))?.slice(kind.length + 1) : undefined);
-  const dataP = path.join(dir, "data-prepare");
-  const dataV = path.join(dir, "data-publish");
-  const jobs = [
-    [
-      ["open", () => dataMain(["open", "--dir", dataP, "--remote", remote], { env: {}, log: o.log })],
-      ["prepare", () => prepareMain(["--kind", kind, "--exports", exportsDir, "--data", dataP, "--trust", trustFile, "--work", prepared], { ...o, env: {} })],
-    ],
-    [["sign", () => signMain(["--kind", kind, "--work", prepared, "--out", keyOut], { ...o, env })]],
-    [
-      ["open", () => dataMain(["open", "--dir", dataV, "--remote", remote], { env: {}, log: o.log })],
-      ["verify", () => verifyMain(["--kind", kind, "--work", prepared, "--signed", signed, "--data", dataV, "--trust", trustFile], { ...o, env: { SIGNED_RESULT: output() ?? "" } })],
-      ["publish", () => dataMain(["publish", "--dir", dataV, "--signed", signed], { env: {}, log: o.log })],
-    ],
-  ];
-  let exit = 0;
-  let failedAt = null;
-  for (const steps of jobs) {
-    for (const [name, step] of steps) {
-      const code = step();
-      if (code !== 0) {
-        exit = 1;
-        failedAt ??= name;
-        break;
-      }
-    }
-  }
-  assert.ok(!("CONTENT_SIGNING_KEY" in env), "the key leaves the environment once the key step has read it");
-  const reportFile = path.join(signed, "report.json");
-  const report = fs.existsSync(reportFile) ? JSON.parse(fs.readFileSync(reportFile, "utf8")) : { outcome: "refused" };
-  return { signed: report, exit, failedAt, log, data: dataV };
+  const jobs = legOf(t, { remote, kind, exportsDir, trust, secret, now });
+  jobs.prepare();
+  jobs.sign();
+  jobs.publish();
+  return jobs.done();
 }
 
 test("the first signing starts data, and each later one moves it forward by one commit", (t) => {

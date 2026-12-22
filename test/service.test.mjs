@@ -14,32 +14,7 @@ import { KINDS } from "../lib/kinds.mjs";
 import { CLOSED_MAX_AGE, MAX_EXPORT_BYTES } from "../lib/kinds.mjs";
 import { AUDIENCE, fetchAll, SERVICE_BASE } from "../lib/service.mjs";
 import { commitData, exportOf, NOW, plant, scratch, throwawayTrust } from "./helpers.mjs";
-
-const ENV = { ACTIONS_ID_TOKEN_REQUEST_URL: "https://oidc.invalid/token?v=1", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-token" };
-const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-
-/** A fetch that mints numbered tokens and answers the door with `door(kind, token)`. */
-function fakeFetch(door) {
-  const calls = { tokens: [], doors: [] };
-  let n = 0;
-  const impl = async (url, init = {}) => {
-    const u = new URL(url);
-    if (u.host === "oidc.invalid") {
-      assert.equal(init.headers.Authorization, "Bearer request-token");
-      calls.tokens.push(u.searchParams.get("audience"));
-      return json(200, { value: `token-${++n}` });
-    }
-    const m = /^\/plugins\/v1\/bot\/content\/([a-z]+)\/accepted$/.exec(u.pathname);
-    assert.ok(m, `an unexpected path ${u.pathname}`);
-    assert.equal(init.method, "GET");
-    assert.equal(init.redirect, "error", "a redirect would carry the bearer to another host");
-    assert.equal(u.origin, "https://api.minice.ai");
-    assert.equal(init.body, undefined, "the signer sends the token only");
-    calls.doors.push({ kind: m[1], bearer: init.headers.Authorization });
-    return door(m[1]);
-  };
-  return { impl, calls };
-}
+import { fakeFetch, json, OIDC_ENV as ENV } from "./jobs.mjs";
 
 test("each kind is asked at its door with a token of its own, minted for the content audience", async () => {
   const { impl, calls } = fakeFetch((kind) => json(200, exportOf(kind)));
