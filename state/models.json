@@ -1,8 +1,8 @@
 {
   "schema": "astra.content.signer-state/1",
   "kind": "models",
-  "state_sha256": "b04042d5b83eeb52a97d78ae9111d24966561888654a7ff267175ce7b7e528f1",
-  "issued_at": 1798279947,
+  "state_sha256": "229b682f9e61fa5f39e530d98ca8c07f54cc85566b5cee4a768ca2a731a0ce6f",
+  "issued_at": 1798290379,
   "key_id": "astra-models-2026a",
   "carried": 0
 }
