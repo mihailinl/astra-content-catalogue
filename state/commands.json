@@ -2,7 +2,7 @@
   "schema": "astra.content.signer-state/1",
   "kind": "commands",
   "state_sha256": "89668fc2ce504e07bd94d42b22120f875777318907ee50574d8e13813175f42d",
-  "issued_at": 1798380961,
+  "issued_at": 1798402987,
   "key_id": "astra-commands-2026a",
   "carried": 0
 }
