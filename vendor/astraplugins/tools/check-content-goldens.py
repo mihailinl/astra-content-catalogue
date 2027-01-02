@@ -28,6 +28,7 @@ Run: python3 tools/check-content-goldens.py
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import hashlib
 import json
@@ -250,6 +251,12 @@ def _entries(s):
     return s.get("entries", [])
 
 
+def _licences(s):
+    """Every licence object the document's entries carry: each entry's own, and that of a body inside a character."""
+    for e in _entries(s):
+        yield from (x["licence"] for x in (e, e.get("body")) if x and x.get("licence"))
+
+
 def rule_id_double_hyphen(s, ctx) -> bool:
     return all("--" not in e["id"] for e in _entries(s)) and all("--" not in r["id"] for r in s.get("rows", []))
 
@@ -259,28 +266,50 @@ def rule_unique_id_version(s, ctx) -> bool:
     return len(keys) == len(set(keys))
 
 
+def rule_moved_from_gone(s, ctx) -> bool:
+    """common-v1.md §3.7: an item that moved is not listed, and it moved to ONE item: else a client would
+    offer two different updates for one installed copy, or an update to a thing that is still there."""
+    listed = {e["id"] for e in _entries(s)}
+    into: dict[str, str] = {}
+    for e in _entries(s):
+        moved = e.get("moved_from", [])
+        if len(moved) != len(set(moved)):
+            return False
+        for old in moved:
+            if old in listed or "--" in old or into.setdefault(old, e["id"]) != e["id"]:
+                return False
+    return True
+
+
+def rule_warning_picture(s, ctx) -> bool:
+    """common-v1.md §3.8: `thumbnail` is the blurred one. An entry with a warning that names its clear
+    picture has a thumbnail too, and it is another file -- the released client shows `thumbnail` as it is."""
+    for e in _entries(s):
+        clear = e.get("content_warning", {}).get("picture")
+        if clear is not None and e.get("thumbnail", clear)["sha256"] == clear["sha256"]:
+            return False
+    return True
+
+
 def rule_licence_allowed(s, ctx) -> bool:
     """Only an Allowed verdict publishes (design §1 decision 5): a signed
     entry that says otherwise is refused by the client too."""
-    for e in _entries(s):
-        lic = e.get("licence")
-        if lic and (lic["redistribution"] == "prohibited" or lic["avatar_permission"] in ("author_only", "named_people")):
+    for lic in _licences(s):
+        if (lic["redistribution"] == "prohibited" or lic["avatar_permission"] in ("author_only", "named_people")):
             return False
     return True
 
 
 def rule_licence_source_spec(s, ctx) -> bool:
-    for e in _entries(s):
-        lic = e.get("licence")
-        if lic and ((lic["source"] == "vrm") != (lic["spec"] in ("vrm0", "vrm1"))):
+    for lic in _licences(s):
+        if ((lic["source"] == "vrm") != (lic["spec"] in ("vrm0", "vrm1"))):
             return False
     return True
 
 
 def rule_vrm0_usage(s, ctx) -> bool:
-    for e in _entries(s):
-        lic = e.get("licence")
-        if lic and lic["spec"] == "vrm0" and (lic["usage"]["political"] != "unknown" or lic["usage"]["antisocial"] != "unknown"):
+    for lic in _licences(s):
+        if lic["spec"] == "vrm0" and (lic["usage"]["political"] != "unknown" or lic["usage"]["antisocial"] != "unknown"):
             return False
     return True
 
@@ -289,8 +318,7 @@ def rule_licence_vrm_spdx(s, ctx) -> bool:
     """common-v1.md §3.1: a VRM meta names no SPDX id, so `source: vrm` never
     carries one -- the server does not guess an id from a licence URL or a
     0.x `licenseName`, and a client must not show one nobody read."""
-    return all(not (e.get("licence") and e["licence"]["source"] == "vrm" and e["licence"]["spdx"] is not None)
-               for e in _entries(s))
+    return all(not (lic["source"] == "vrm" and lic["spdx"] is not None) for lic in _licences(s))
 
 
 def rule_capabilities_sorted(s, ctx) -> bool:
@@ -318,9 +346,20 @@ def rule_requires_match_capabilities(s, ctx) -> bool:
 
 
 def rule_one_model(s, ctx) -> bool:
+    """A character has ONE body: a `model` she requires, or the `body` inside her own file. Never both, never neither."""
     for e in _entries(s):
         keys = [(r["kind"], r["id"]) for r in e["requires"]]
-        if len(keys) != len(set(keys)) or sum(r["kind"] == "model" for r in e["requires"]) != 1:
+        if len(keys) != len(set(keys)) or sum(r["kind"] == "model" for r in e["requires"]) + ("body" in e) != 1:
+            return False
+    return True
+
+
+def rule_body_part(s, ctx) -> bool:
+    """A body inside is one of the entry's own `character` parts, and what may be done with it was read from its VRM meta."""
+    for e in _entries(s):
+        body = e.get("body")
+        if body and (body["licence"]["source"] != "vrm"
+                     or not any(p["part_kind"] == "character" and p["digest"] == body["digest"] for p in e["parts"])):
             return False
     return True
 
@@ -387,6 +426,8 @@ COMMON_RULES = {
 INDEX_RULES = {
     **COMMON_RULES,
     "unique-id-version": rule_unique_id_version,
+    "moved-from-gone": rule_moved_from_gone,
+    "warning-picture": rule_warning_picture,
     "licence-allowed": rule_licence_allowed,
     "licence-source-spec": rule_licence_source_spec,
     "vrm0-usage": rule_vrm0_usage,
@@ -396,7 +437,7 @@ INDEX_RULES = {
 KIND_INDEX_RULES = {
     "commands": {"capabilities-sorted": rule_capabilities_sorted, "one-command-part": rule_one_command_part,
                  "requires-match-capabilities": rule_requires_match_capabilities},
-    "characters": {"one-model": rule_one_model},
+    "characters": {"one-model": rule_one_model, "body-part": rule_body_part},
     "models": {"model-format": rule_model_format},
     "animsets": {"dimension-part": rule_dimension_part},
     "packs": {"unique-members": rule_unique_members},
@@ -1845,11 +1886,11 @@ def ingest_bundle(raw: bytes, ctx: dict) -> dict:
 # each kind spec's "`min_astra`" table: (format, format version) -> the lowest Astra release that reads it
 MIN_ASTRA = {
     "commands": {("portable-command", "1"): "0.2.8"},
-    "characters": {("astra.character", "1"): "0.2.8"},
+    "characters": {("astra.character", "1"): "0.2.8", ("astra.character+body", "1"): "0.2.10"},
     "models": {("astra.character", "1"): "0.2.8", ("vrm", "0.x"): "0.2.8", ("vrm", "1.0"): "0.2.8"},
     "animsets": {("astra.animpack", "1"): "0.2.8"},
 }
-MIN_ASTRA_ROW = re.compile(r"^\| `([a-z.-]+)` \| ([0-9a-z.]+) \| `([0-9]+\.[0-9]+\.[0-9]+)` \|$")
+MIN_ASTRA_ROW = re.compile(r"^\| `([a-z.+-]+)` \| ([0-9a-z.]+) \| `([0-9]+\.[0-9]+\.[0-9]+)` \|$")
 
 
 def min_astra_table(kind: str) -> dict[tuple[str, str], str]:
@@ -1891,14 +1932,20 @@ def character_credits(man: dict) -> list[dict]:
     return [{"name": author, "role": "author", "url": https_or_none(c.get("url"))}]
 
 
-def character_thumbnail(files: dict[str, bytes]) -> dict | None:
-    """common-v1.md §3.3: a character's thumbnail is the bundle's root
-    `thumb.png`, when it is a PNG of 1 byte to 1 MiB; otherwise the member is
-    absent. Nothing is rendered, resized or taken from a VRM."""
+def character_thumbnail_fact(files: dict[str, bytes]) -> "ReEncodingOf":
+    """common-v1.md §3.3 and §3.3.1: a character's thumbnail is the publisher's
+    re-encoding of, first, the preview her author uploaded with the version
+    (outside the bundle, which the checker cannot see) and, second, the
+    bundle's root `thumb.png` when that is a PNG of 1 byte to 1 MiB. No other
+    picture stands in: none is read out of her VRM or taken from a model she
+    requires. So whatever her bundle, the entry MAY list the re-encoding or
+    omit the member; what the checker holds is that it is never `thumb.png`'s
+    own bytes, when she has a usable one (`source_sha256`), and there is
+    nothing to refuse when she has none (`None`)."""
     b = files.get(THUMB_PATH)
     if b is None or not b.startswith(PNG_MAGIC) or not (1 <= len(b) <= MAX_THUMB):
-        return None
-    return {"sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}
+        return ReEncodingOf(None)
+    return ReEncodingOf(hashlib.sha256(b).hexdigest())
 
 
 def vrm_licence_url(raw: bytes, spec: str) -> str | None:
@@ -1911,9 +1958,79 @@ def vrm_licence_url(raw: bytes, spec: str) -> str | None:
     return https_or_none(meta.get(key)) if isinstance(meta, dict) else None
 
 
+def glb_binary_chunk(raw: bytes) -> bytes | None:
+    """The GLB's binary chunk: its SECOND chunk, when that is `BIN\\0` and ends inside the file."""
+    if not isinstance(glb_json(raw), dict):
+        return None
+    at = 20 + int.from_bytes(raw[12:16], "little")  # the first chunk's data ends here
+    if len(raw) < at + 8 or raw[at + 4:at + 8] != b"BIN\0":
+        return None
+    n = int.from_bytes(raw[at:at + 4], "little")
+    return raw[at + 8:at + 8 + n] if at + 8 + n <= len(raw) else None
+
+
+def _at(seq, i):
+    """`seq[i]` for a real integer `i` (never a bool) inside a JSON array; otherwise None."""
+    return seq[i] if isinstance(seq, list) and type(i) is int and 0 <= i < len(seq) else None
+
+
+def _obj(v) -> dict:
+    return v if isinstance(v, dict) else {}
+
+
+def vrm_meta_picture(raw: bytes) -> bytes | None:
+    """common-v1.md §3.3.1: the bytes of the picture a VRM body's own meta names, or None when it
+    names none this rule can read. 1.0 `VRMC_vrm.meta.thumbnailImage` indexes `images`; 0.x
+    `VRM.meta.texture` indexes `textures`, whose `source` indexes `images`; a file with both reads
+    1.0 when it has a 1.0 meta. The image MUST sit in a `bufferView` of the GLB's binary chunk
+    (`buffers[0]`, no `uri`): an image with a `uri`, an index out of range, a missing or non-integer
+    member, or a view outside the chunk is NO picture, never a refusal."""
+    g = glb_json(raw)
+    if not isinstance(g, dict):
+        return None
+    exts = _obj(g.get("extensions"))
+    meta1, meta0 = _obj(exts.get("VRMC_vrm")).get("meta"), _obj(exts.get("VRM")).get("meta")
+    if isinstance(meta1, dict):
+        image = _at(g.get("images"), meta1.get("thumbnailImage"))
+    elif isinstance(meta0, dict):
+        image = _at(g.get("images"), _obj(_at(g.get("textures"), meta0.get("texture"))).get("source"))
+    else:
+        return None
+    if not isinstance(image, dict) or "uri" in image:
+        return None
+    view = _obj(_at(g.get("bufferViews"), image.get("bufferView")))
+    offset, length = view.get("byteOffset", 0), view.get("byteLength")
+    if (type(view.get("buffer")) is not int or view["buffer"] != 0 or "uri" in _obj(_at(g.get("buffers"), 0))
+            or type(offset) is not int or type(length) is not int or offset < 0 or length < 1):
+        return None
+    chunk = glb_binary_chunk(raw)
+    return chunk[offset:offset + length] if chunk is not None and offset + length <= len(chunk) else None
+
+
+@dataclasses.dataclass(frozen=True)
+class ReEncodingOf:
+    """What `entry_facts` derives for a `thumbnail` the publisher makes by re-encoding a source
+    picture it can read in the artefact (common-v1.md §3.3.1): the entry MAY list that re-encoding,
+    which a checker cannot reproduce, or omit the member. It may NOT list the source's own bytes.
+    `source_sha256` is `None` when the artefact holds no source to refuse: a model whose VRM names no
+    readable picture, or a character with no usable `thumb.png`, may still list the re-encoding of
+    the preview its author uploaded, which the checker cannot see."""
+    source_sha256: str | None
+
+
+def model_thumbnail_fact(body: bytes) -> ReEncodingOf:
+    """A model's thumbnail may ALWAYS be listed or omitted, whatever its body: its first source is
+    the author's uploaded preview, outside the artefact, and the VRM's picture is the second. What
+    the checker can hold is that the member is never the VRM meta's picture's own bytes."""
+    picture = vrm_meta_picture(body)
+    return ReEncodingOf(None if picture is None else hashlib.sha256(picture).hexdigest())
+
+
 def entry_facts(kind: str, raw: bytes, entry: dict, ctx: dict) -> dict:
     """What a v1 publisher writes for the artefact `raw` of `kind`. A value of
-    `None` for `thumbnail` means the member is ABSENT. `licence` is the whole
+    `None` for `thumbnail` means the member is ABSENT; a `ReEncodingOf` means a
+    re-encoded picture may exist (a model's and a character's always: the author's
+    upload may), so the member may be there or not. `licence` is the whole
     object where the rule gives one, or the members the rule fixes (a VRM
     body: the verdict fields are §4's, pinned by the archive goldens)."""
     table = MIN_ASTRA[kind]
@@ -1922,17 +2039,25 @@ def entry_facts(kind: str, raw: bytes, entry: dict, ctx: dict) -> dict:
                 "licence": declared_licence_object(ctx["item_licence"])}
     if entry.get("format") == "vrm":  # a bare .vrm: the artefact IS the body
         spec = entry["licence"]["spec"]
-        return {"min_astra": table[("vrm", {"vrm0": "0.x", "vrm1": "1.0"}[spec])], "credits": [], "thumbnail": None,
+        return {"min_astra": table[("vrm", {"vrm0": "0.x", "vrm1": "1.0"}[spec])], "credits": [],
+                "thumbnail": model_thumbnail_fact(raw),
                 "licence": {"source": "vrm", "spdx": None, "license_url": vrm_licence_url(raw, spec)}}
     got = ingest_bundle(raw, ctx)
     files, man = read_bundle(raw)
     facts = {"min_astra": table[(man["format"], str(man["format_version"]))], "credits": [], "thumbnail": None}
     if kind == "characters":
-        facts.update(credits=character_credits(man), thumbnail=character_thumbnail(files),
-                     licence=declared_licence_object(ctx["item_licence"]))
+        facts.update(credits=character_credits(man), thumbnail=character_thumbnail_fact(files),
+                     licence=declared_licence_object(ctx["item_licence"]), body=None)
+        body = (man.get("body") or {}).get("file")
+        if body is not None:  # her body inside her own file: the reader is newer, and its VRM meta is read as a model's is
+            facts["min_astra"] = table[(man["format"] + "+body", str(man["format_version"]))]
+            spec = entry.get("body", {}).get("licence", {}).get("spec", "vrm1")
+            facts["body"] = {"digest": part_digest_of(body, {body: files[body]}),
+                             "licence": {"source": "vrm", "spdx": None, "license_url": vrm_licence_url(files[body], spec)}}
     elif kind == "models":
         body = man["body"]["file"]
         spec = entry["licence"]["spec"]
+        facts["thumbnail"] = model_thumbnail_fact(files[body])
         facts["licence"] = ({"source": "vrm", "spdx": None, "license_url": vrm_licence_url(files[body], spec)}
                             if got["licence_of"][body]["licence_source"] == "vrm" else got["licence_of"][body]["licence"])
     elif kind == "animsets":
@@ -1946,8 +2071,15 @@ def facts_differ(entry: dict, facts: dict, members: list[str]) -> list[str]:
     out = []
     for m in members:
         want, have = facts[m], entry.get(m)
+        if isinstance(want, ReEncodingOf):  # listed or absent; never the source picture's own bytes
+            if have is not None and (not isinstance(have, dict)
+                                     or (want.source_sha256 is not None and have.get("sha256") == want.source_sha256)):
+                out.append(f"{m}: entry {have!r} lists the picture's own bytes, not a re-encoding of it")
+            continue
         if m == "licence" and isinstance(want, dict) and isinstance(have, dict):
             have = {k: have.get(k) for k in want}  # a VRM body: only the members the rule fixes
+        if m == "body" and isinstance(want, dict) and isinstance(have, dict):
+            have = {"digest": have["digest"], "licence": {k: have["licence"].get(k) for k in want["licence"]}}
         if have != want:
             out.append(f"{m}: entry {have!r}, derived {want!r}")
     return out
@@ -2344,6 +2476,9 @@ def main() -> int:
             # the members no author types in are what the publisher derives from the artefact's
             # bytes (common-v1.md §3.2-§3.4): `derive` names the members this golden pins that way
             if v.get("derive"):
+                # `refused` names the members a publisher's derivation must refuse: the golden is a valid
+                # document that no publisher would write (e.g. a character listing thumb.png's own bytes)
+                refused = v["derive"].get("refused", [])
                 for e in env["signed"]["entries"]:
                     raw = artefact_by_sha.get(e["artefact"]["sha256"])
                     try:
@@ -2351,7 +2486,11 @@ def main() -> int:
                                 if raw is not None else ["its artefact is not a golden"])
                     except Refusal as r:
                         diff = [f"its artefact is refused: {r.code}"]
-                    report(f"{label}: {e['id']} is what the publisher derives from its artefact", not diff, "; ".join(diff))
+                    if refused:
+                        report(f"{label}: {e['id']} is refused by the publisher's derivation of {', '.join(refused)}",
+                               [d.split(":", 1)[0] for d in diff] == refused, "; ".join(diff) or "nothing differed")
+                    else:
+                        report(f"{label}: {e['id']} is what the publisher derives from its artefact", not diff, "; ".join(diff))
             # the client shows what IT derives; an index claim that differs is claim-mismatch (capabilities-v1.md §6)
             if kind == "commands" and doc == "index" and v["verdict"] == "accept":
                 for e in env["signed"]["entries"]:

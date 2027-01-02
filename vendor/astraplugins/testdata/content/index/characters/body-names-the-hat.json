@@ -1,0 +1,97 @@
+{
+  "signed": {
+    "schema": "astra.characters.index/1",
+    "serial": 1798675200,
+    "issued_at": 1798675200,
+    "expires_at": 1799280000,
+    "entries": [
+      {
+        "id": "aiko",
+        "version": "1.0.0",
+        "author": "test-author",
+        "listing": {
+          "en": {
+            "title": "Aiko",
+            "description": "A test character."
+          },
+          "ru": {
+            "title": "Айко",
+            "description": "Тестовый персонаж."
+          }
+        },
+        "artefact": {
+          "sha256": "6564f42bdd35d14e5284f20d14714accf8b1f6336d1907daaef8f9bb5a3558b2",
+          "size": 2345,
+          "media_type": "application/vnd.astra.character+zip"
+        },
+        "review": "unchecked",
+        "min_astra": "0.2.10",
+        "published_at": 1798588800,
+        "format": "astra.character",
+        "requires": [],
+        "needs": [],
+        "body": {
+          "digest": "d644fd0824acef9aa6ec993f8321901c526da3878983613b73915d644408ebfd",
+          "licence": {
+            "source": "vrm",
+            "spec": "vrm1",
+            "commercial_detail": "personalProfit",
+            "redistribution": "allowed",
+            "avatar_permission": "everyone",
+            "modification": "allowed",
+            "commercial": "allowed",
+            "credit_required": true,
+            "spdx": null,
+            "license_url": "https://vrm.dev/licenses/1.0/",
+            "usage": {
+              "violent": "prohibited",
+              "sexual": "prohibited",
+              "political": "prohibited",
+              "antisocial": "prohibited"
+            }
+          }
+        },
+        "parts": [
+          {
+            "part_kind": "character",
+            "digest": "d644fd0824acef9aa6ec993f8321901c526da3878983613b73915d644408ebfd",
+            "size": 744
+          },
+          {
+            "part_kind": "character",
+            "digest": "16c69d26d5462cc9f570e90b4ad8afed2b42074fc2e588b8bbe6aabc208e9f14",
+            "size": 540
+          }
+        ],
+        "content_confirmed": {
+          "market.rights.character": 1
+        },
+        "licence": {
+          "source": "declared",
+          "spec": "none",
+          "commercial_detail": null,
+          "redistribution": "allowed",
+          "avatar_permission": "unknown",
+          "modification": "allowed",
+          "commercial": "allowed",
+          "credit_required": true,
+          "spdx": "CC-BY-4.0",
+          "license_url": "https://creativecommons.org/licenses/by/4.0/",
+          "usage": {
+            "violent": "unknown",
+            "sexual": "unknown",
+            "political": "unknown",
+            "antisocial": "unknown"
+          }
+        },
+        "credits": []
+      }
+    ]
+  },
+  "signatures": [
+    {
+      "key_id": "astra-characters-2026a",
+      "sig": "9M4VzkXvU7oskX8N5Oz4eUr6jq1/K8GAm03d3w4xMt2z0+SaCjkVunQLE3+pAl03i3wIh+THvkQ+taOPMF4xCw=="
+    }
+  ]
+}
