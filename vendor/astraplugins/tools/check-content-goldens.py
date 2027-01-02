@@ -251,6 +251,12 @@ def _entries(s):
     return s.get("entries", [])
 
 
+def _licences(s):
+    """Every licence object the document's entries carry: each entry's own, and that of a body inside a character."""
+    for e in _entries(s):
+        yield from (x["licence"] for x in (e, e.get("body")) if x and x.get("licence"))
+
+
 def rule_id_double_hyphen(s, ctx) -> bool:
     return all("--" not in e["id"] for e in _entries(s)) and all("--" not in r["id"] for r in s.get("rows", []))
 
@@ -260,28 +266,50 @@ def rule_unique_id_version(s, ctx) -> bool:
     return len(keys) == len(set(keys))
 
 
+def rule_moved_from_gone(s, ctx) -> bool:
+    """common-v1.md §3.7: an item that moved is not listed, and it moved to ONE item: else a client would
+    offer two different updates for one installed copy, or an update to a thing that is still there."""
+    listed = {e["id"] for e in _entries(s)}
+    into: dict[str, str] = {}
+    for e in _entries(s):
+        moved = e.get("moved_from", [])
+        if len(moved) != len(set(moved)):
+            return False
+        for old in moved:
+            if old in listed or "--" in old or into.setdefault(old, e["id"]) != e["id"]:
+                return False
+    return True
+
+
+def rule_warning_picture(s, ctx) -> bool:
+    """common-v1.md §3.8: `thumbnail` is the blurred one. An entry with a warning that names its clear
+    picture has a thumbnail too, and it is another file -- the released client shows `thumbnail` as it is."""
+    for e in _entries(s):
+        clear = e.get("content_warning", {}).get("picture")
+        if clear is not None and e.get("thumbnail", clear)["sha256"] == clear["sha256"]:
+            return False
+    return True
+
+
 def rule_licence_allowed(s, ctx) -> bool:
     """Only an Allowed verdict publishes (design §1 decision 5): a signed
     entry that says otherwise is refused by the client too."""
-    for e in _entries(s):
-        lic = e.get("licence")
-        if lic and (lic["redistribution"] == "prohibited" or lic["avatar_permission"] in ("author_only", "named_people")):
+    for lic in _licences(s):
+        if (lic["redistribution"] == "prohibited" or lic["avatar_permission"] in ("author_only", "named_people")):
             return False
     return True
 
 
 def rule_licence_source_spec(s, ctx) -> bool:
-    for e in _entries(s):
-        lic = e.get("licence")
-        if lic and ((lic["source"] == "vrm") != (lic["spec"] in ("vrm0", "vrm1"))):
+    for lic in _licences(s):
+        if ((lic["source"] == "vrm") != (lic["spec"] in ("vrm0", "vrm1"))):
             return False
     return True
 
 
 def rule_vrm0_usage(s, ctx) -> bool:
-    for e in _entries(s):
-        lic = e.get("licence")
-        if lic and lic["spec"] == "vrm0" and (lic["usage"]["political"] != "unknown" or lic["usage"]["antisocial"] != "unknown"):
+    for lic in _licences(s):
+        if lic["spec"] == "vrm0" and (lic["usage"]["political"] != "unknown" or lic["usage"]["antisocial"] != "unknown"):
             return False
     return True
 
@@ -290,8 +318,7 @@ def rule_licence_vrm_spdx(s, ctx) -> bool:
     """common-v1.md §3.1: a VRM meta names no SPDX id, so `source: vrm` never
     carries one -- the server does not guess an id from a licence URL or a
     0.x `licenseName`, and a client must not show one nobody read."""
-    return all(not (e.get("licence") and e["licence"]["source"] == "vrm" and e["licence"]["spdx"] is not None)
-               for e in _entries(s))
+    return all(not (lic["source"] == "vrm" and lic["spdx"] is not None) for lic in _licences(s))
 
 
 def rule_capabilities_sorted(s, ctx) -> bool:
@@ -319,9 +346,20 @@ def rule_requires_match_capabilities(s, ctx) -> bool:
 
 
 def rule_one_model(s, ctx) -> bool:
+    """A character has ONE body: a `model` she requires, or the `body` inside her own file. Never both, never neither."""
     for e in _entries(s):
         keys = [(r["kind"], r["id"]) for r in e["requires"]]
-        if len(keys) != len(set(keys)) or sum(r["kind"] == "model" for r in e["requires"]) != 1:
+        if len(keys) != len(set(keys)) or sum(r["kind"] == "model" for r in e["requires"]) + ("body" in e) != 1:
+            return False
+    return True
+
+
+def rule_body_part(s, ctx) -> bool:
+    """A body inside is one of the entry's own `character` parts, and what may be done with it was read from its VRM meta."""
+    for e in _entries(s):
+        body = e.get("body")
+        if body and (body["licence"]["source"] != "vrm"
+                     or not any(p["part_kind"] == "character" and p["digest"] == body["digest"] for p in e["parts"])):
             return False
     return True
 
@@ -388,6 +426,8 @@ COMMON_RULES = {
 INDEX_RULES = {
     **COMMON_RULES,
     "unique-id-version": rule_unique_id_version,
+    "moved-from-gone": rule_moved_from_gone,
+    "warning-picture": rule_warning_picture,
     "licence-allowed": rule_licence_allowed,
     "licence-source-spec": rule_licence_source_spec,
     "vrm0-usage": rule_vrm0_usage,
@@ -397,7 +437,7 @@ INDEX_RULES = {
 KIND_INDEX_RULES = {
     "commands": {"capabilities-sorted": rule_capabilities_sorted, "one-command-part": rule_one_command_part,
                  "requires-match-capabilities": rule_requires_match_capabilities},
-    "characters": {"one-model": rule_one_model},
+    "characters": {"one-model": rule_one_model, "body-part": rule_body_part},
     "models": {"model-format": rule_model_format},
     "animsets": {"dimension-part": rule_dimension_part},
     "packs": {"unique-members": rule_unique_members},
@@ -1846,11 +1886,11 @@ def ingest_bundle(raw: bytes, ctx: dict) -> dict:
 # each kind spec's "`min_astra`" table: (format, format version) -> the lowest Astra release that reads it
 MIN_ASTRA = {
     "commands": {("portable-command", "1"): "0.2.8"},
-    "characters": {("astra.character", "1"): "0.2.8"},
+    "characters": {("astra.character", "1"): "0.2.8", ("astra.character+body", "1"): "0.2.10"},
     "models": {("astra.character", "1"): "0.2.8", ("vrm", "0.x"): "0.2.8", ("vrm", "1.0"): "0.2.8"},
     "animsets": {("astra.animpack", "1"): "0.2.8"},
 }
-MIN_ASTRA_ROW = re.compile(r"^\| `([a-z.-]+)` \| ([0-9a-z.]+) \| `([0-9]+\.[0-9]+\.[0-9]+)` \|$")
+MIN_ASTRA_ROW = re.compile(r"^\| `([a-z.+-]+)` \| ([0-9a-z.]+) \| `([0-9]+\.[0-9]+\.[0-9]+)` \|$")
 
 
 def min_astra_table(kind: str) -> dict[tuple[str, str], str]:
@@ -2007,7 +2047,13 @@ def entry_facts(kind: str, raw: bytes, entry: dict, ctx: dict) -> dict:
     facts = {"min_astra": table[(man["format"], str(man["format_version"]))], "credits": [], "thumbnail": None}
     if kind == "characters":
         facts.update(credits=character_credits(man), thumbnail=character_thumbnail_fact(files),
-                     licence=declared_licence_object(ctx["item_licence"]))
+                     licence=declared_licence_object(ctx["item_licence"]), body=None)
+        body = (man.get("body") or {}).get("file")
+        if body is not None:  # her body inside her own file: the reader is newer, and its VRM meta is read as a model's is
+            facts["min_astra"] = table[(man["format"] + "+body", str(man["format_version"]))]
+            spec = entry.get("body", {}).get("licence", {}).get("spec", "vrm1")
+            facts["body"] = {"digest": part_digest_of(body, {body: files[body]}),
+                             "licence": {"source": "vrm", "spdx": None, "license_url": vrm_licence_url(files[body], spec)}}
     elif kind == "models":
         body = man["body"]["file"]
         spec = entry["licence"]["spec"]
@@ -2032,6 +2078,8 @@ def facts_differ(entry: dict, facts: dict, members: list[str]) -> list[str]:
             continue
         if m == "licence" and isinstance(want, dict) and isinstance(have, dict):
             have = {k: have.get(k) for k in want}  # a VRM body: only the members the rule fixes
+        if m == "body" and isinstance(want, dict) and isinstance(have, dict):
+            have = {"digest": have["digest"], "licence": {k: have["licence"].get(k) for k in want["licence"]}}
         if have != want:
             out.append(f"{m}: entry {have!r}, derived {want!r}")
     return out

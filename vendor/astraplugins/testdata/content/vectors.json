@@ -901,6 +901,20 @@
       "check": "schema"
     },
     {
+      "name": "notes-empty",
+      "kind": "commands",
+      "file": "index/commands/notes-empty.json",
+      "verdict": "refuse",
+      "check": "schema"
+    },
+    {
+      "name": "notes-too-long",
+      "kind": "commands",
+      "file": "index/commands/notes-too-long.json",
+      "verdict": "refuse",
+      "check": "schema"
+    },
+    {
       "name": "danger-unknown-word",
       "kind": "commands",
       "file": "index/commands/danger-unknown-word.json",
@@ -992,6 +1006,150 @@
       "note": "valid as a document; the client refuses it against the served model (scenario requires-digest-mismatch)"
     },
     {
+      "name": "body-inside",
+      "kind": "characters",
+      "file": "index/characters/body-inside.json",
+      "verdict": "accept",
+      "derive": {
+        "members": [
+          "min_astra",
+          "credits",
+          "thumbnail",
+          "licence",
+          "body"
+        ],
+        "item_licence": "CC-BY-4.0"
+      },
+      "note": "character-body.astrachar carries her body: no `model` in requires, and `body` names the part. Its digest equals models/valid.json's aiko-body's, because it is the same file"
+    },
+    {
+      "name": "body-inside-with-set",
+      "kind": "characters",
+      "file": "index/characters/body-inside-with-set.json",
+      "verdict": "accept",
+      "derive": {
+        "members": [
+          "min_astra",
+          "credits",
+          "thumbnail",
+          "licence",
+          "body"
+        ],
+        "item_licence": "CC-BY-4.0"
+      },
+      "note": "the same, requiring one animation set. The artefact is the engine's own: its descriptor names the set by the part digest `requires` carries (engine-moves.astrapack is that set)"
+    },
+    {
+      "name": "body-inside-with-hat",
+      "kind": "characters",
+      "file": "index/characters/body-inside-with-hat.json",
+      "verdict": "accept",
+      "derive": {
+        "members": [
+          "min_astra",
+          "credits",
+          "thumbnail",
+          "licence",
+          "body"
+        ],
+        "item_licence": "CC-BY-4.0"
+      },
+      "note": "two `character` parts, the body and a hat that is itself a VRM: `body` says which one she is"
+    },
+    {
+      "name": "pair-then-same-body",
+      "kind": "characters",
+      "file": "index/characters/pair-then-same-body.json",
+      "verdict": "accept",
+      "note": "one character, 1.0.0 requiring the model aiko-body and 1.1.0 carrying the very same file inside: an update must not delete the file it now needs. A client that does not know `body` skips 1.1.0 and still offers 1.0.0"
+    },
+    {
+      "name": "pair-then-new-body",
+      "kind": "characters",
+      "file": "index/characters/pair-then-new-body.json",
+      "verdict": "accept",
+      "note": "the same, 1.1.0 carrying another body"
+    },
+    {
+      "name": "body-names-the-hat",
+      "kind": "characters",
+      "file": "index/characters/body-names-the-hat.json",
+      "verdict": "accept",
+      "derive": {
+        "members": [
+          "body"
+        ],
+        "item_licence": "CC-BY-4.0",
+        "refused": [
+          "body"
+        ]
+      },
+      "note": "valid as a document; the checker's derivation refuses it: her bundle's body.file is the other part"
+    },
+    {
+      "name": "body-old-min-astra",
+      "kind": "characters",
+      "file": "index/characters/body-old-min-astra.json",
+      "verdict": "accept",
+      "derive": {
+        "members": [
+          "min_astra"
+        ],
+        "item_licence": "CC-BY-4.0",
+        "refused": [
+          "min_astra"
+        ]
+      },
+      "note": "valid as a document; a publisher derives the release that can read `body`"
+    },
+    {
+      "name": "body-and-model",
+      "kind": "characters",
+      "file": "index/characters/body-and-model.json",
+      "verdict": "refuse",
+      "check": "semantic",
+      "rule": "one-model"
+    },
+    {
+      "name": "body-not-a-part",
+      "kind": "characters",
+      "file": "index/characters/body-not-a-part.json",
+      "verdict": "refuse",
+      "check": "semantic",
+      "rule": "body-part"
+    },
+    {
+      "name": "body-is-an-art-part",
+      "kind": "characters",
+      "file": "index/characters/body-is-an-art-part.json",
+      "verdict": "refuse",
+      "check": "semantic",
+      "rule": "body-part"
+    },
+    {
+      "name": "body-licence-declared",
+      "kind": "characters",
+      "file": "index/characters/body-licence-declared.json",
+      "verdict": "refuse",
+      "check": "semantic",
+      "rule": "body-part"
+    },
+    {
+      "name": "body-licence-prohibited",
+      "kind": "characters",
+      "file": "index/characters/body-licence-prohibited.json",
+      "verdict": "refuse",
+      "check": "semantic",
+      "rule": "licence-allowed"
+    },
+    {
+      "name": "body-without-licence",
+      "kind": "characters",
+      "file": "index/characters/body-without-licence.json",
+      "verdict": "refuse",
+      "check": "schema"
+    },
+    {
       "name": "requires-no-model",
       "kind": "characters",
       "file": "index/characters/requires-no-model.json",
@@ -1072,6 +1230,44 @@
       "file": "index/models/none-listed.json",
       "verdict": "accept",
       "note": "an index with no entry is a valid document"
+    },
+    {
+      "name": "versions-notes-moved-warning",
+      "kind": "models",
+      "file": "index/models/versions-notes-moved-warning.json",
+      "verdict": "accept",
+      "note": "two versions of one item (§3.5): 1.0.0 has no `notes`, 1.1.0 has them in two languages, takes the place of an item that was merged into it (§3.7) and carries the mark (§3.8): its `thumbnail` is the blurred picture, `content_warning.picture` the clear one"
+    },
+    {
+      "name": "moved-from-listed",
+      "kind": "models",
+      "file": "index/models/moved-from-listed.json",
+      "verdict": "refuse",
+      "check": "semantic",
+      "rule": "moved-from-gone"
+    },
+    {
+      "name": "moved-from-two-items",
+      "kind": "models",
+      "file": "index/models/moved-from-two-items.json",
+      "verdict": "refuse",
+      "check": "semantic",
+      "rule": "moved-from-gone"
+    },
+    {
+      "name": "warning-picture-is-the-thumbnail",
+      "kind": "models",
+      "file": "index/models/warning-picture-is-the-thumbnail.json",
+      "verdict": "refuse",
+      "check": "semantic",
+      "rule": "warning-picture"
+    },
+    {
+      "name": "warning-level-unknown",
+      "kind": "models",
+      "file": "index/models/warning-level-unknown.json",
+      "verdict": "refuse",
+      "check": "schema"
     },
     {
       "name": "two-parts",
@@ -1218,6 +1414,13 @@
       "file": "index/packs/members-65.json",
       "verdict": "refuse",
       "check": "schema"
+    },
+    {
+      "name": "notes-moved-warning",
+      "kind": "packs",
+      "file": "index/packs/notes-moved-warning.json",
+      "verdict": "accept",
+      "note": "a pack carries the same three optional members"
     },
     {
       "name": "duplicate-member",
@@ -2197,6 +2400,63 @@
       "verdict": "refuse",
       "code": "E_CONTENT_LICENCE_UNDECLARED",
       "note": "being the thumbnail does not excuse the picture from a licence"
+    },
+    {
+      "name": "character-body",
+      "file": "archives/valid/character-body.astrachar",
+      "verdict": "accept",
+      "note": "her settings and her body in one file: the body is judged as a model's is"
+    },
+    {
+      "name": "character-new-body",
+      "file": "archives/valid/character-new-body.astrachar",
+      "verdict": "accept",
+      "note": "the same character with another body"
+    },
+    {
+      "name": "character-body-and-hat",
+      "file": "archives/valid/character-body-and-hat.astrachar",
+      "verdict": "accept",
+      "note": "her body and a hat, both VRMs: two `character` parts"
+    },
+    {
+      "name": "engine-character-body-and-set",
+      "file": "archives/valid/engine-character-body-and-set.astrachar",
+      "verdict": "accept",
+      "parts": {
+        "character:models/lumi.vrm": "d9314935512e0559ce21aa51082855c4ca17c39df1d71a8bd5cd7a31c0531d1a"
+      },
+      "note": "written by the avatar engine: her body inside, her set by reference (`needs: [part-refs]`), so the set is no part of hers"
+    },
+    {
+      "name": "engine-character-body-and-texture",
+      "file": "archives/valid/engine-character-body-and-texture.astrachar",
+      "verdict": "held",
+      "declared_licence": {
+        "characters/lumi/skin.png": "CC-BY-4.0"
+      },
+      "parts": {
+        "character:models/lumi.vrm": "d9314935512e0559ce21aa51082855c4ca17c39df1d71a8bd5cd7a31c0531d1a"
+      },
+      "note": "written by the avatar engine: her body and a texture of her own, which is an `art` part under the licence she declares; her preview picture is left out and named in `excluded`",
+      "flags": [
+        "F_CONTENT_LICENCE_DECLARED"
+      ]
+    },
+    {
+      "name": "engine-moves",
+      "file": "archives/valid/engine-moves.astrapack",
+      "verdict": "held",
+      "declared_licence": {
+        "": "CC-BY-4.0"
+      },
+      "parts": {
+        "animations:": "1ea41ca2c83ad42d83efad7ef1d9ce11296f73b46830b49399ce08006959dfaa"
+      },
+      "note": "the set engine-character-body-and-set names: the same part digest",
+      "flags": [
+        "F_CONTENT_LICENCE_DECLARED"
+      ]
     },
     {
       "name": "character-with-pack",
@@ -4962,7 +5222,7 @@
     "E_PUBLISH_REGION_CLOSED": "a begin-door state (the request's region is not open to publishing), not a property of a file; the checker covers no doors",
     "E_CONTENT_HANDLE_REQUIRED": "door-level refusal from minice-id claims; the bundle checker covers no doors"
   },
-  "expected_checks": 550,
+  "expected_checks": 585,
   "declared_licence": {
     "code": "E_CONTENT_LICENCE_DECLARATION_INVALID",
     "valid": [
